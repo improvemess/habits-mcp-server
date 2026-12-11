@@ -42,6 +42,10 @@ domain.
   are deliberately not capped (stateless registration); see `docs/threat-model.md`.
 - `src/logging.test.ts` drives every route and tool with sentinel secrets; when you add a route or
   tool, add it there. The final error handler in `app.ts` must never echo or log error messages.
+- The vault is a versioned document `{ version: 2, identities, friends, shares }`
+  (`src/vault/vault-document.ts`). v1 (`{ shares }`, envelope byte 1) is read as v2 and always written
+  back as v2; unknown versions fail closed. Use `updateVault` to change identities/friends and
+  `updateShares` to change only shares.
 - Redeeming an invite is the irreversible step: decrypt the blob first, then redeem, then write.
 
 ### Outbound requests (SSRF guard)

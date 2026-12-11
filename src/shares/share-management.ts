@@ -197,6 +197,7 @@ export class ShareManagementService {
           readerToken: 'x'.repeat(512),
           key: invite.key,
           addedAt: new Date(0).toISOString(),
+          source: 'invite' as const,
           ...(displayName === undefined ? {} : { label: displayName }),
         },
       ],
@@ -212,6 +213,7 @@ export class ShareManagementService {
       readerToken: credentials.readerToken,
       key: invite.key,
       addedAt: (this.options.now?.() ?? new Date()).toISOString(),
+      source: 'invite',
       ...(displayName === undefined || displayName === '' ? {} : { label: displayName }),
     };
     const { stored, outcome } = await this.persist(blob, entry);

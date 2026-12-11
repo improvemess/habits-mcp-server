@@ -71,7 +71,7 @@ host) to restrict an instance to known habits-servers. See the
 
 - `add_share` is limited to `ADD_SHARE_MAX_PER_HOUR` attempts per vault and hour (default 10),
   for the tool and the web page together. A vault holds at most `MAX_SHARES_PER_BLOB` shares
-  (default 50) and `MAX_BLOB_BYTES` bytes (default 65536). Caps are checked before an invite is
+  (default 50) and `MAX_BLOB_BYTES` bytes (default 131072). Caps are checked before an invite is
   redeemed, so hitting one never burns an invite.
 - **Delete your data:** call the `delete_all_shares` tool with `confirm: true`, or sign in on
   `/shares/add` and use "Delete all my data" (a warning and a confirmation checkbox guard it).
@@ -158,7 +158,7 @@ Copy `.env.example` to `.env`.
 | `TRUST_PROXY`            | no       | Number of reverse proxies in front (default `0`), for per-client rate limits       |
 | `ALLOWED_SHARE_HOSTS`    | no       | Comma-separated habits-server hosts invites may point to (empty = any public host) |
 | `MAX_SHARES_PER_BLOB`    | no       | Most shares per vault (default `50`)                                               |
-| `MAX_BLOB_BYTES`         | no       | Largest sealed vault in bytes (default `65536`)                                    |
+| `MAX_BLOB_BYTES`         | no       | Largest sealed vault in bytes (default `131072`)                                   |
 | `ADD_SHARE_MAX_PER_HOUR` | no       | `add_share` attempts per vault and hour (default `10`)                             |
 | `BLOB_RETENTION_DAYS`    | no       | Delete vaults unused this many days (default `365`, `0` disables)                  |
 | `CLEANUP_INTERVAL_HOURS` | no       | Hours between cleanup runs (default `24`)                                          |

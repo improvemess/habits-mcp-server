@@ -70,7 +70,7 @@ describe('limits and retention', () => {
     }
     const config = await loadConfig();
     expect(config.maxSharesPerBlob).toBe(50);
-    expect(config.maxBlobBytes).toBe(65536);
+    expect(config.maxBlobBytes).toBe(131072);
     expect(config.addShareMaxPerHour).toBe(10);
     expect(config.blobRetentionDays).toBe(365);
     expect(config.cleanupIntervalHours).toBe(24);
