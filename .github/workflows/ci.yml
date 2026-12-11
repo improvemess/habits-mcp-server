@@ -160,7 +160,7 @@ jobs:
         run: |
           docker run -d --name smoke -p 3000:3000 \
             -e JWT_SECRET=smoke-jwt-secret \
-            -e TOKEN_MASTER_SECRET=smoke-master-secret \
+            -e PUBLIC_BASE_URL=http://localhost:3000 \
             habits-mcp-server:ci
           for i in $(seq 1 20); do
             curl -fsS http://localhost:3000/health && exit 0
