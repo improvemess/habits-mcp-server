@@ -1,0 +1,137 @@
+# The MCP server as a friend: link-less sharing with a friends link
+
+Status: **proposal.** It depends on the spec for link-less sharing,
+[habits-server#25](https://github.com/improvemess/habits-server/issues/25), and on the epic
+[habits#36](https://github.com/improvemess/habits/issues/36). Nothing here is implemented yet; the
+invite-link path described in the [user guide](user-guide.md) is what works today.
+
+## Why
+
+Today a user adds a habit to this server by pasting an **invite link**. That link carries the share
+key (`#k=…`). The web page `/shares/add` keeps the key out of logs and referrers, but the safest
+path is easy to miss: pasting the link into the chat sends the key to the LLM provider, and one
+invite shares exactly one habit.
+
+The project *Friends: link-less sharing* lets a user share a habit by picking a friend; the app
+seals the share key to the friend's public key and uploads it as a *grant*. If this server takes
+part as a friend, the user connects it **once** and afterwards shares habits to "Claude" like to
+any other friend. No link per habit, no key in a chat.
+
+## Non-negotiable: end-to-end encryption does not change
+
+- habits-server stays blind. It only ever sees ciphertext, the grant is ciphertext, and the share
+  key is never sent to it in the clear.
+- Revoking access and rotating the share key stay real security features. A friend that was
+  excluded and not given the new key cannot read any new data. This server is no exception.
+- This server remains a *recipient*, exactly like a friend's phone: it holds the key and decrypts
+  while a request is processed (see the trust model in the [user guide](user-guide.md)). The new
+  path does not widen that; it only changes how the key arrives.
+
+## The friends link
+
+A **friends link** connects a user's phone to this server's identity once. In contrast to an invite
+link it contains **no secret**, only public values:
+
+```text
+https://<instance>/friend#s=<habits-server base URL>&c=<friend code>&fp=<fingerprint>&v=1
+```
+
+- `s`: the habits-server the identity is registered on. Friends only work within one server, and
+  sharers can be on different servers, so the user picks it when creating the link (default
+  `https://habits.improvemess.com`).
+- `c`: a single-use, expiring friend code issued by habits-server
+  ([habits-server#27](https://github.com/improvemess/habits-server/issues/27)).
+- `fp`: the fingerprint (safety number) of this server's public key for that user. The app pins the
+  key from the link, so a server that later swaps the key is detected.
+- The link can be opened as an app link, scanned as a QR code or pasted. Because it holds no
+  secret, pasting it into a chat is harmless. The fragment is still used so that nothing reaches
+  server logs.
+
+The exact format is decided in the spec,
+[habits-server#25](https://github.com/improvemess/habits-server/issues/25). This document is the
+MCP side's requirement list, not the final format.
+
+## Flow
+
+1. The user opens `/friend` on this server (signed in with the connect code, like `/shares/add`),
+   picks the habits-server and gets a friends link and a QR code.
+2. The Habits app opens the link, shows the fingerprint, and after confirmation adds "Claude" as a
+   friend and pins the key. The user can additionally compare the fingerprint shown on the page.
+3. The user shares a habit in the app and picks the friend. The app uploads a sealed grant.
+4. On the next request of that user (any tool call), this server fetches the inbox, unseals the
+   grant with the identity key from the user's vault, redeems it for a per-friend reader token and
+   stores the new share. The tools report what was added.
+
+## Vault format v2
+
+The vault document is today a list of shares (`ShareEntry[]`). It becomes a versioned document:
+
+```text
+{ version: 2, identities: [...], friends: [...], shares: [...] }
+```
+
+- `identities`: per habits-server an X25519 key pair (private key included), the registered key id
+  and the server URL.
+- `friends`: pinned peers where this server is the receiving side, if needed.
+- `shares`: as today, plus a `source` (`invite` or `grant`) and a `keyId`/revision for rotation.
+- The private key lives only inside the vault, which is sealed with `blobKey`. `blobKey` exists
+  only inside the user's OAuth tokens, so the operator cannot unseal grants offline.
+- Migration: v1 documents are read as `{ version: 2, identities: [], friends: [], shares }` and
+  written back as v2 on the next write. A v2 vault must not be opened by older code; the format
+  version check fails closed.
+- The size cap (64 KiB today) and the cap on shares must account for the extra data.
+
+## Reading grants lazily
+
+The inbox can only be processed while a request carries the user's `blobKey`. Therefore:
+
+- Grants are fetched and applied at the start of a tool call, throttled (for example at most once
+  per minute per vault) and under the vault's mutex.
+- Redeeming a grant issues a reader token. Keep the same order as for invites: **open the vault
+  first, then redeem, then write**, and report clearly if the write fails after the redeem.
+- Grants wait on habits-server until the next request. Its retention for unredeemed grants must be
+  long enough for typical gaps between uses, or the user shares again.
+
+## Revocation and key rotation
+
+- A reader of a revoked share fails with a machine-readable code
+  ([lib-habits-share#23](https://github.com/improvemess/lib-habits-share/issues/23)). The read tools
+  must show it as status `revoked` with the advice to remove the share, instead of a generic
+  error.
+- After a rotation the old key is stale. A fresh grant (or a fresh invite for the same share)
+  must **replace** the entry's key and token. Today a second invite for the same share is rejected
+  as a duplicate, and it is consumed in the process. That changes to *update on redeem*.
+- A stale key without a new grant shows as status `stale-key` ("ask the sharer to share again").
+
+## Implications
+
+| Topic | Implication |
+| --- | --- |
+| End-to-end encryption | Unchanged. habits-server stays blind; the grant is sealed to the identity's public key. |
+| Operator trust | Unchanged: the operator can read habits while a request is processed. At rest, the identity key is protected by `blobKey`. |
+| Metadata | habits-server learns who is friends with whom and who received which share. Invites reveal less. Document this in the privacy statement. |
+| Key swap at first contact | A malicious habits-server could present a wrong public key. Mitigations: fingerprint in the link, pinning in the app, manual fingerprint comparison. |
+| Lost connect code | The identity key is lost with the vault. Friendships and pending grants on habits-server are orphaned and expire there; the user connects again with a new link. Shares must be shared again. |
+| Retention cleanup | Deleting an unused vault also deletes the identity. The cleanup has no `blobKey` and cannot deregister the key; habits-server must expire unused device keys on its own. |
+| Data deletion by the user | The user can deregister the key and remove friendships first (they hold `blobKey`), then delete the vault. `delete_all_shares` and the web page must do this. |
+| Several clients, one connect code | One vault means one identity. All clients see the same shares and friends. |
+| Secret rotation | Rotating `JWT_SECRET` only invalidates tokens. The connect code derives the vault key, so identity and friendships survive. |
+| Other habits-servers | Every habits-server a sharer uses needs its own registered identity. The SSRF guard and limits apply to every call. |
+| Abuse | Friend codes are single-use and expiring, and the user confirms friend requests in the app. Rate limits apply on this side too. |
+
+## Invite links
+
+- The invite path stays supported while the friends path matures. `/shares/add` remains a fallback.
+- After the friends path is stable, `add_share` should no longer accept an invite pasted into the
+  chat (it is the one way the key still reaches the LLM provider), and the web page stays for
+  users without the friends feature.
+- The deep link of the Habits app, `<instance>/shares/add#<invite-url>`
+  ([habits#320](https://github.com/improvemess/habits/issues/320)), is replaced by opening the
+  friends link, once both exist.
+
+## Work breakdown
+
+The work is tracked as issues in this repository and in the *Friends: link-less sharing* project;
+this document is the shared reference. Server and library pieces come from the project (identity
+registration, friends, inbox, revocation, `ShareIdentityService`, `FriendGrantService`, inbox
+calls in `ShareSyncService`).

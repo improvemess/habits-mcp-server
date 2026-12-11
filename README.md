@@ -14,6 +14,7 @@ A user connects Claude.ai (or any MCP client) to one public instance via OAuth a
 - [Deployment](docs/deployment.md): Docker with a persistent volume, reverse proxy, backups,
   secret rotation.
 - [Threat model](docs/threat-model.md).
+- [The MCP server as a friend](docs/mcp-as-friend.md): proposal for link-less sharing with a friends link.
 
 ## Architecture and trust model
 
