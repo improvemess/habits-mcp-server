@@ -3,6 +3,7 @@ import { McpError } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { config } from '../../config.js';
 import { SCOPE_MANAGE, SCOPE_READ } from '../../oauth/scopes.js';
+import { AddShareRateLimitError } from '../../shares/add-share-rate-limit.js';
 import { UnsafeShareHostError } from '../../security/unsafe-share-host-error.js';
 import {
   AmbiguousShareError,
@@ -41,6 +42,7 @@ function describeError(error: unknown): string {
     error instanceof PersistFailedAfterRedeemError ||
     error instanceof UnknownShareError ||
     error instanceof AmbiguousShareError ||
+    error instanceof AddShareRateLimitError ||
     error instanceof UnsafeShareHostError
   ) {
     return error.message;
@@ -73,7 +75,7 @@ function requireReadOrManage(): void {
   }
 }
 
-/** `add_share`, `remove_share` and `list_shares`. */
+/** `add_share`, `remove_share`, `list_shares` and `delete_all_shares`. */
 export function registerShareManagementTools(server: McpServer, deps: ToolDeps): void {
   const addPage = new URL('/shares/add', config.publicBaseUrl).toString();
 
@@ -124,6 +126,29 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
         requireMcpScope(SCOPE_MANAGE);
         const removed = await deps.shares.removeShare(requireMcpBlob(), share);
         return `Share removed.\n${JSON.stringify(removed)}`;
+      }),
+  );
+
+  server.registerTool(
+    'delete_all_shares',
+    {
+      description:
+        'Permanently delete your whole share list from this server: every share key and reader ' +
+        'token it holds. This cannot be undone; you would have to ask your friends for new invite ' +
+        'links. Your connect code and tokens keep working but find an empty list. You must pass ' +
+        'confirm=true. Requires the habits-share:manage scope.',
+      inputSchema: {
+        confirm: z.boolean().describe('Must be true to confirm the irreversible deletion'),
+      },
+    },
+    ({ confirm }) =>
+      guarded(async () => {
+        requireMcpScope(SCOPE_MANAGE);
+        if (!confirm) {
+          return 'Nothing was deleted. Pass confirm=true to delete all your shares permanently.';
+        }
+        await deps.shares.deleteAll(requireMcpBlob());
+        return 'All your shares were deleted from this server.';
       }),
   );
 

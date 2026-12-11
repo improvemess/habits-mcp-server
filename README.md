@@ -28,11 +28,12 @@ A user connects Claude.ai (or any MCP client) to one public instance via OAuth a
 
 ## Tools
 
-| Tool           | Scope                               | Purpose                                                 |
-| -------------- | ----------------------------------- | ------------------------------------------------------- |
-| `add_share`    | `habits-share:manage`               | Redeem an invite link and add the share to your list    |
-| `remove_share` | `habits-share:manage`               | Remove a share by share id or exact label               |
-| `list_shares`  | `habits-share:read` or `...:manage` | List share id, label, habits-server host and date added |
+| Tool                | Scope                               | Purpose                                                                 |
+| ------------------- | ----------------------------------- | ----------------------------------------------------------------------- |
+| `add_share`         | `habits-share:manage`               | Redeem an invite link and add the share to your list                    |
+| `remove_share`      | `habits-share:manage`               | Remove a share by share id or exact label                               |
+| `list_shares`       | `habits-share:read` or `...:manage` | List share id, label, habits-server host and date added                 |
+| `delete_all_shares` | `habits-share:manage`               | Delete your whole share list from the server (`confirm: true` required) |
 
 `add_share` order: parse the link, check the host (SSRF guard), decrypt your share list, check the
 share cap, redeem the invite, write the list. A wrong connect code therefore never burns an
@@ -60,6 +61,23 @@ addresses, validated redirects, pinned connections, timeout and size cap). Set
 `ALLOWED_SHARE_HOSTS` (comma-separated host names, `*.example.com` allowed; empty = any public
 host) to restrict an instance to known habits-servers. See the
 [threat model](docs/threat-model.md) for assets, actors, mitigations and residual risks.
+
+### Limits, privacy and data deletion
+
+- `add_share` is limited to `ADD_SHARE_MAX_PER_HOUR` attempts per vault and hour (default 10),
+  for the tool and the web page together. A vault holds at most `MAX_SHARES_PER_BLOB` shares
+  (default 50) and `MAX_BLOB_BYTES` bytes (default 65536). Caps are checked before an invite is
+  redeemed, so hitting one never burns an invite.
+- **Delete your data:** call the `delete_all_shares` tool with `confirm: true`, or sign in on
+  `/shares/add` and use "Delete all my data" (a warning and a confirmation checkbox guard it).
+  The vault file with all share keys and reader tokens is removed; existing tokens then simply see
+  an empty list. This cannot be undone.
+- **Retention:** a vault that has not been used (listing, reading, adding or removing shares) for
+  `BLOB_RETENTION_DAYS` days (default 365; `0` disables) is deleted automatically. The cleanup runs
+  at startup and every `CLEANUP_INTERVAL_HOURS` hours (default 24) and logs only a count.
+- OAuth clients are not capped: registration is stateless (the `client_id` is an encrypted token),
+  so it stores nothing; `/register` is rate limited per IP. See the
+  [threat model](docs/threat-model.md).
 
 ## OAuth flow
 
@@ -116,7 +134,9 @@ key sits in the invite's `#k=` fragment, which browsers never send to a server).
   `frame-ancestors 'none'`), `Referrer-Policy: no-referrer`, `Cache-Control: no-store`,
   `X-Frame-Options: DENY`. Login (10 per 15 minutes) and write requests (30) are rate limited.
 - **API** (`/shares/api/*`): `POST login`, `POST logout`, `GET session`, `GET shares`,
-  `POST shares` (`inviteUrl`, `displayName?`), `DELETE shares/:shareId`. Errors: duplicate 409,
+  `POST shares` (`inviteUrl`, `displayName?`), `DELETE shares/:shareId`, `DELETE blob` (body
+  `{"confirm": true}`; deletes the whole vault and ends the session). Errors: duplicate 409,
+  rate limited 429,
   consumed or expired invite 410 (ask the sharer for a new one), unsafe host or invalid invite
   400, share limit 422, saved-after-redeem failure 500 (the invite is used up, ask for a new one).
   The list shows label, server host and date, never keys or tokens.
@@ -125,13 +145,19 @@ key sits in the invite's `#k=` fragment, which browsers never send to a server).
 
 Copy `.env.example` to `.env`.
 
-| Variable          | Required | Description                                                                        |
-| ----------------- | -------- | ---------------------------------------------------------------------------------- |
-| `JWT_SECRET`      | yes      | Source of the key that encrypts all tokens (HKDF)                                  |
-| `PUBLIC_BASE_URL` | yes      | Public origin, e.g. `https://habits-mcp.example.com` (https, or http on localhost) |
-| `DATA_DIR`        | no       | Directory for the encrypted vault files (default `./data`)                         |
-| `PORT`            | no       | Listen port (default `3000`)                                                       |
-| `TRUST_PROXY`     | no       | Number of reverse proxies in front (default `0`), for per-client rate limits       |
+| Variable                 | Required | Description                                                                        |
+| ------------------------ | -------- | ---------------------------------------------------------------------------------- |
+| `JWT_SECRET`             | yes      | Source of the key that encrypts all tokens (HKDF)                                  |
+| `PUBLIC_BASE_URL`        | yes      | Public origin, e.g. `https://habits-mcp.example.com` (https, or http on localhost) |
+| `DATA_DIR`               | no       | Directory for the encrypted vault files (default `./data`)                         |
+| `PORT`                   | no       | Listen port (default `3000`)                                                       |
+| `TRUST_PROXY`            | no       | Number of reverse proxies in front (default `0`), for per-client rate limits       |
+| `ALLOWED_SHARE_HOSTS`    | no       | Comma-separated habits-server hosts invites may point to (empty = any public host) |
+| `MAX_SHARES_PER_BLOB`    | no       | Most shares per vault (default `50`)                                               |
+| `MAX_BLOB_BYTES`         | no       | Largest sealed vault in bytes (default `65536`)                                    |
+| `ADD_SHARE_MAX_PER_HOUR` | no       | `add_share` attempts per vault and hour (default `10`)                             |
+| `BLOB_RETENTION_DAYS`    | no       | Delete vaults unused this many days (default `365`, `0` disables)                  |
+| `CLEANUP_INTERVAL_HOURS` | no       | Hours between cleanup runs (default `24`)                                          |
 
 The Docker image sets `DATA_DIR=/data` and declares it a volume; see [Deployment](docs/deployment.md).
 

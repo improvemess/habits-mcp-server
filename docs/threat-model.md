@@ -45,8 +45,24 @@ Wants to use the instance to attack others, the operator's network, or exhaust r
   pinned to the validated address, so a second DNS answer (DNS rebinding) cannot redirect it. A
   timeout and a response size cap bound each request. An optional `ALLOWED_SHARE_HOSTS` allow-list
   restricts the instance to known habits-servers.
-- **Resource exhaustion and abuse of OAuth endpoints.** Rate limits, blob caps and a limit on
-  registered clients: planned, see below.
+- **Resource exhaustion and abuse of OAuth endpoints.**
+  - `/authorize`, `/authorize/consent`, `/token` and `/register` and the `/shares/api` login and
+    write requests are rate limited per client IP (`TRUST_PROXY` must match the deployment).
+  - `add_share` (MCP tool and web API share one counter) is limited per vault:
+    `ADD_SHARE_MAX_PER_HOUR`, default 10, in memory. Every attempt whose link parses counts,
+    successful or not, because each one costs DNS and a request to a habits-server. Counters
+    reset on restart, which is acceptable because the limit only bounds abuse.
+  - Storage per vault is bounded by `MAX_SHARES_PER_BLOB` (default 50) and `MAX_BLOB_BYTES`
+    (default 65536). Both are checked before an invite is redeemed, so hitting a cap never burns
+    an invite. The number of vaults is bounded indirectly: creating one needs a write that passes
+    the per-IP limits, each vault is at most 64 KiB by default and the retention cleanup removes
+    unused ones.
+  - **Registered OAuth clients are not capped, deliberately.** Client registration is stateless:
+    the `client_id` is an encrypted token that carries the redirect URIs and name, and the server
+    stores nothing per client. A registration therefore consumes no server storage or memory, so a
+    global counter would only add state and let one attacker lock everybody else out of
+    registering. Abuse is bounded per IP by the `/register` rate limit, per client by at most 5
+    redirect URIs, and by the body size limit.
 
 ### Malicious sharer or habits-server
 
@@ -74,7 +90,18 @@ Controls the response to every request the instance makes for a share.
 - Cannot read stored blobs at rest without the `blobKey`, which is never stored.
 - Logs must not reveal secrets: invite URLs, share keys, connect codes and tokens never go into log
   lines or error messages. `UnsafeShareHostError` messages contain a reason and at most a host
-  name, never a path, query or fragment.
+  name, never a path, query or fragment. The access log prints the remote address, method, path
+  without query string, status, size and user agent. It omits the query string (OAuth `state`, PKCE),
+  the `Referer` and `Authorization` headers and the share id in `DELETE /shares/api/shares/:id`.
+  Blob ids are never logged. The final Express error handler logs only a status code and answers
+  generically, because body-parser errors quote the offending request body. The cleanup job logs
+  counts only. A test (`src/logging.test.ts`) drives every route and tool with sentinel secrets and
+  asserts that none of them appears in console or access-log output.
+- Data minimisation: users can delete their whole vault themselves (`delete_all_shares` tool with
+  `confirm: true`, or the "Delete all my data" section on `/shares/add`, which needs the session,
+  the CSRF token and an explicit confirmation). Vaults not used for `BLOB_RETENTION_DAYS` (default
+  365, 0 disables) are deleted automatically at startup and every `CLEANUP_INTERVAL_HOURS` (default
+  24). Listing shares, reading habits and adding or removing shares count as use.
 
 ### Stolen blob file
 
@@ -101,14 +128,23 @@ Controls the response to every request the instance makes for a share.
 - IP-range lists are static. New special-purpose ranges need a code change.
 - Streaming responses are capped by size and total time, not by transfer rate.
 - OAuth tokens are replayable until they expire; they cannot be revoked individually.
+- Deleting a vault does not invalidate tokens (there is no token state); they simply find an empty
+  vault and, if the user adds shares again, a new one is created under the same connect code.
+- Deletion is a plain unlink of the vault file. Backups and copy-on-write file systems may keep
+  old ciphertext; it stays useless without the `blobKey`, which is never stored.
+- The `add_share` counter is per process and in memory: with several instances the effective limit
+  is multiplied, and a restart resets it.
 - The in-memory request pipeline is not hardened against side channels on shared hosts.
 
-## Remaining work for issue 9
+## Status of issue 9
 
-| Item                                                            | Addresses                                             |
-| --------------------------------------------------------------- | ----------------------------------------------------- |
-| Rate limits on `/authorize`, `/token`, `/register`, `add_share` | Malicious user: brute force, resource exhaustion      |
-| Limits for shares per blob, blob size, registered clients       | Malicious user: storage exhaustion                    |
-| Endpoint to delete the own blob                                 | Stolen blob file, curious operator: data minimisation |
-| Automatic cleanup of blobs unused for N days                    | Stolen blob file: shrinks the exposed set             |
-| Review of logging (morgan) for invite URLs, keys and codes      | Curious operator, log leaks                           |
+| Item                                                              | Status                                                      |
+| ----------------------------------------------------------------- | ----------------------------------------------------------- |
+| SSRF guard, optional `ALLOWED_SHARE_HOSTS`                        | Mitigated                                                   |
+| Rate limits on `/authorize`, `/token`, `/register`, web API login | Mitigated (per IP)                                          |
+| Rate limit on `add_share` (tool and web API)                      | Mitigated (per vault, `ADD_SHARE_MAX_PER_HOUR`)             |
+| Limits for shares per blob and blob size                          | Mitigated (`MAX_SHARES_PER_BLOB`, `MAX_BLOB_BYTES`)         |
+| Limit on registered clients                                       | Not needed, see "Resource exhaustion" above                 |
+| Delete the own blob                                               | Mitigated (`delete_all_shares`, `DELETE /shares/api/blob`)  |
+| Automatic cleanup of unused blobs                                 | Mitigated (`BLOB_RETENTION_DAYS`, `CLEANUP_INTERVAL_HOURS`) |
+| Logging review (morgan, error handler)                            | Mitigated and covered by a sentinel test                    |

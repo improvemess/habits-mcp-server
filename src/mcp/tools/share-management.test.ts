@@ -10,6 +10,7 @@ import { bearer, newVaultIdentity } from '../../__tests__/auth.js';
 import { SCOPE_MANAGE, SCOPE_READ } from '../../oauth/scopes.js';
 import { UnsafeShareHostError } from '../../security/unsafe-share-host-error.js';
 import { openShares } from '../../vault/seal.js';
+import { AddShareRateLimiter } from '../../shares/add-share-rate-limit.js';
 import { MemoryVaultStore } from '../../vault/memory-vault-store.js';
 import { updateShares } from '../../vault/update-shares.js';
 import type { ShareEntry } from '../../vault/share-entry.js';
@@ -32,6 +33,7 @@ function setup(redeem = vi.fn()): {
     vaultStore: store,
     syncService,
     shareHostOptions: { resolver: () => Promise.resolve(['93.184.216.34']) },
+    addShareLimiter: new AddShareRateLimiter({ max: 1000 }),
   });
   return { app, store, redeem };
 }

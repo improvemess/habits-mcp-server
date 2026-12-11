@@ -1,5 +1,5 @@
 import { ShareSyncService, type HabitOverviewService } from '@improvemess/lib-habits-share';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import {
@@ -13,6 +13,8 @@ import { createConsentRouter } from './oauth/consent-router.js';
 import { HabitsOAuthProvider } from './oauth/provider.js';
 import { SUPPORTED_SCOPES } from './oauth/scopes.js';
 import { createHabitOverview } from './habits/overview.js';
+import { AddShareRateLimiter } from './shares/add-share-rate-limit.js';
+import type { VaultLimits } from './vault/seal.js';
 import { createSafeFetch, type SafeShareOptions } from './security/safe-fetch.js';
 import { ShareManagementService } from './shares/share-management.js';
 import { FileVaultStore } from './vault/file-vault-store.js';
@@ -28,19 +30,35 @@ export interface AppOptions {
   shareHostOptions?: SafeShareOptions;
   /** Reads shares for the read tools. Defaults to one behind the SSRF-safe fetch. */
   habitOverview?: HabitOverviewService;
+  /** Vault size and share-count limits. Defaults to `MAX_BLOB_BYTES` / `MAX_SHARES_PER_BLOB`. */
+  limits?: VaultLimits;
+  /** `add_share` attempts per vault and window. Defaults to `ADD_SHARE_MAX_PER_HOUR` per hour. */
+  addShareLimiter?: AddShareRateLimiter;
 }
 
-// Never log query strings: OAuth requests carry state and PKCE values there.
-morgan.token('path', (req) => (req as Request).originalUrl.split('?')[0]);
+// Never log query strings (OAuth state and PKCE values), the Referer header or share ids in paths.
+morgan.token('path', (req) =>
+  ((req as Request).originalUrl.split('?')[0] ?? '').replace(
+    /^(\/shares\/api\/shares\/).+$/,
+    '$1:shareId',
+  ),
+);
 const ACCESS_LOG_FORMAT =
-  ':remote-addr - :remote-user [:date[clf]] ":method :path HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"';
+  ':remote-addr - :remote-user [:date[clf]] ":method :path HTTP/:http-version" :status :res[content-length] ":user-agent"';
 
 export function createApp(options: AppOptions = {}): express.Application {
   const app = express();
   const vaultStore = options.vaultStore ?? new FileVaultStore(config.dataDir);
   const shareHostOptions = options.shareHostOptions ?? { allowedHosts: config.allowedShareHosts };
+  const limits: VaultLimits = options.limits ?? {
+    maxShares: config.maxSharesPerBlob,
+    maxBytes: config.maxBlobBytes,
+  };
   const shares = new ShareManagementService({
     vaultStore,
+    limits,
+    addShareLimiter:
+      options.addShareLimiter ?? new AddShareRateLimiter({ max: config.addShareMaxPerHour }),
     syncService:
       options.syncService ?? ShareSyncService.createInstance(createSafeFetch(shareHostOptions)),
     hostOptions: shareHostOptions,
@@ -82,7 +100,7 @@ export function createApp(options: AppOptions = {}): express.Application {
     '/mcp',
     express.json({ limit: '1mb' }),
     createMcpRouter({
-      deps: { vaultStore, shares, habitOverview },
+      deps: { vaultStore, shares, habitOverview, limits },
       registerTools: options.registerTools ?? defaultRegisterTools,
       verifier: provider,
       resourceUrl,
@@ -94,5 +112,20 @@ export function createApp(options: AppOptions = {}): express.Application {
     res.status(404).json({ error: 'Not found' });
   });
 
+  // Last resort. Never echo or log the message: parser errors can quote the request body.
+  app.use((error: unknown, _req: Request, res: Response, _next: NextFunction): void => {
+    const status = errorStatus(error);
+    console.error(`Request failed (${status})`);
+    res.status(status).json({
+      error: status < 500 ? 'bad_request' : 'internal',
+      message: status < 500 ? 'The request could not be read.' : 'Something went wrong.',
+    });
+  });
+
   return app;
+}
+
+function errorStatus(error: unknown): number {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === 'number' && status >= 400 && status < 500 ? status : 500;
 }

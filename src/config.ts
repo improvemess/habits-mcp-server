@@ -1,5 +1,7 @@
 import 'dotenv/config';
+import { DEFAULT_ADD_SHARE_MAX_PER_HOUR } from './shares/add-share-rate-limit.js';
 import { parseAllowedShareHosts } from './security/allowed-hosts.js';
+import { DEFAULT_MAX_BLOB_BYTES, DEFAULT_MAX_SHARES } from './vault/seal.js';
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -22,6 +24,19 @@ function parsePublicBaseUrl(raw: string): URL {
   return url;
 }
 
+/** Reads a whole number from the environment; unset or empty gives the default. */
+function intFromEnv(name: string, fallback: number, min: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') {
+    return fallback;
+  }
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min) {
+    throw new Error(`${name} must be a whole number >= ${min}`);
+  }
+  return value;
+}
+
 const publicBaseUrl = parsePublicBaseUrl(requireEnv('PUBLIC_BASE_URL'));
 
 export const config = {
@@ -36,4 +51,14 @@ export const config = {
   dataDir: process.env['DATA_DIR'] ?? './data',
   /** Number of reverse proxies in front of the server (Express `trust proxy`), for rate limiting. */
   trustProxy: parseInt(process.env['TRUST_PROXY'] ?? '0', 10),
+  /** Most shares one vault may hold. */
+  maxSharesPerBlob: intFromEnv('MAX_SHARES_PER_BLOB', DEFAULT_MAX_SHARES, 1),
+  /** Largest sealed vault in bytes. */
+  maxBlobBytes: intFromEnv('MAX_BLOB_BYTES', DEFAULT_MAX_BLOB_BYTES, 1024),
+  /** `add_share` attempts per vault and hour (MCP tool and web API together). */
+  addShareMaxPerHour: intFromEnv('ADD_SHARE_MAX_PER_HOUR', DEFAULT_ADD_SHARE_MAX_PER_HOUR, 1),
+  /** Vaults unused for this many days are deleted; 0 disables the cleanup. */
+  blobRetentionDays: intFromEnv('BLOB_RETENTION_DAYS', 365, 0),
+  /** Hours between cleanup runs. */
+  cleanupIntervalHours: intFromEnv('CLEANUP_INTERVAL_HOURS', 24, 1),
 };
