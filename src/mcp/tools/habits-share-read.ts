@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
+  DecryptionFailedError,
+  ShareAccessError,
   toTsv,
   tsvCell,
   type HabitEntryItem,
@@ -22,6 +24,27 @@ const DEFAULT_LIST_FIELDS: (keyof HabitListItem)[] = [
   'currentStatus',
   'currentStreakDays',
 ];
+const ADVICE_REVOKED =
+  'Access to this share was removed by the sharer. Remove the share with remove_share.';
+const ADVICE_STALE_KEY =
+  'The share key is outdated or the reader access expired. Ask the sharer to share the habit with you again.';
+
+type Mapped = { status: string; advice: string };
+
+/** Maps the typed lib failure reason to the status shown to the LLM. */
+function mapFailure(reason: string | undefined): Mapped | undefined {
+  switch (reason) {
+    case 'access-revoked':
+      return { status: 'revoked', advice: ADVICE_REVOKED };
+    case 'stale-key':
+    case 'reader-expired':
+      return { status: 'stale-key', advice: ADVICE_STALE_KEY };
+    case undefined:
+    default:
+      return undefined;
+  }
+}
+
 const DEFAULT_ENTRY_FIELDS: (keyof HabitEntryItem)[] = ['date', 'state', 'value'];
 
 const fieldsInput = z
@@ -72,7 +95,7 @@ export function registerReadTools(
     'habits_share_list',
     {
       description:
-        'List the habits of every share you added, with a status summary (TSV). A share that cannot be read is listed with status "error". The list is empty until you add shares (add_share tool or the web page).',
+        'List the habits of every share you added, with a status summary (TSV). A share that cannot be read is listed with status "error"; "revoked" means the sharer removed your access (remove the share), "stale-key" means the key or reader access is outdated (ask the sharer to share again). The list is empty until you add shares (add_share tool or the web page).',
       inputSchema: { fields: fieldsInput },
     },
     async ({ fields }) => {
@@ -82,11 +105,25 @@ export function registerReadTools(
         return loaded.failure;
       }
       const habits = await deps.habitOverview.listShares(loaded.shares);
-      const safe = habits.map((h) => ({
-        ...h,
-        error: h.error === undefined ? undefined : redactSecrets(h.error, loaded.shares),
-      }));
-      return text(toTsv(safe, fields ?? DEFAULT_LIST_FIELDS));
+      const advice = new Set<string>();
+      const safe = habits.map((h) => {
+        const mapped = mapFailure(h.errorReason);
+        if (mapped !== undefined) {
+          advice.add(`${h.shareId}: ${mapped.advice}`);
+        }
+        return {
+          ...h,
+          status: mapped?.status ?? h.status,
+          error: h.error === undefined ? undefined : redactSecrets(h.error, loaded.shares),
+        };
+      });
+      const table = text(toTsv(safe, fields ?? DEFAULT_LIST_FIELDS));
+      if (advice.size === 0) {
+        return table;
+      }
+      return {
+        content: [...table.content, { type: 'text' as const, text: [...advice].join('\n') }],
+      };
     },
   );
 
@@ -114,6 +151,16 @@ export function registerReadTools(
       try {
         result = await deps.habitOverview.getEntries(loaded.shares, habit, since);
       } catch (err) {
+        const mapped = mapFailure(
+          err instanceof ShareAccessError
+            ? err.reason
+            : err instanceof DecryptionFailedError
+              ? 'stale-key'
+              : undefined,
+        );
+        if (mapped !== undefined) {
+          return text(`status: ${mapped.status}. ${mapped.advice}`, true);
+        }
         const detail =
           err instanceof Error ? redactSecrets(err.message, loaded.shares) : 'Unknown error';
         return text(`Share could not be reached or decrypted: ${detail}`, true);
