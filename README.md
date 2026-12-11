@@ -6,8 +6,8 @@ Multi-tenant remote MCP server (OAuth) for reading end-to-end encrypted
 A user connects Claude.ai (or any MCP client) to one public instance via OAuth and adds the shares
 (invite links) that friends gave them. Each user sees only the shares they added.
 
-> **Status:** under construction. OAuth and the consent page are in place; the MCP tools are
-> tracked in the [issues](https://github.com/improvemess/habits-mcp-server/issues).
+> **Status:** under construction. OAuth, the consent page and the read tools are in place; the
+> remaining MCP tools are tracked in the [issues](https://github.com/improvemess/habits-mcp-server/issues).
 
 ## Architecture and trust model
 
@@ -34,6 +34,18 @@ invite. If saving fails after the redeem, the invite is used up and the sharer m
 one; the error says so. Keys and reader tokens are never returned or logged. **Pasting an invite
 link into the chat sends its share key to the LLM provider**; the tool description points to the
 web page `/shares/add` as the safer path.
+
+### Read tools
+
+Both read tools need the `habits-share:read` scope, aggregate over all shares in your vault and answer
+as TSV with a header row. Both take an optional `fields` array; without it only a small default
+set of columns is returned.
+
+- `habits_share_list`: one row per share (default `shareId,label,status,name,currentStatus,currentStreakDays`).
+  A share that is revoked or unreachable is listed with status `error` and does not fail the list.
+  An empty vault yields only the header row.
+- `habits_share_get_entries` (`habit` = share id or label, optional `since` revision): a one-row
+  summary plus a table of entries (`date,state,value`). Unknown shares answer `Unknown share`.
 
 ## Security
 
