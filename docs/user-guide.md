@@ -74,12 +74,50 @@ without the code. Create a new code and add your shares again with **new invite 
 friends. The old, orphaned list stays unreachable until the operator's retention period removes
 it.
 
-## Add shares
+## Connect once as a friend (recommended)
+
+Instead of one invite link per habit you can add this server as a **friend** in the Improvemess
+Habits app, once. Afterwards you share habits to it like to any other friend. No link per habit,
+and no share key ever passes through a chat.
+
+1. Open `<instance>/friend` in your browser and sign in with your connect code.
+2. Pick the habits-server your friends use (the default is `https://habits.improvemess.com`; a
+   friend on another habits-server needs a separate link for that server) and press **Create
+   friends link**. You get a link, a QR code and a **fingerprint** (60 digits).
+3. Open the link on your phone or scan the QR code. The Habits app shows the fingerprint of the
+   server. **Compare it with the one on the page**, then confirm in the app.
+4. Back on `<instance>/friend` the request appears under "Friend requests" with the fingerprint of
+   your phone. Compare it with the one in the app, tick the box and press **Accept**. Nothing
+   happens automatically; the page accepts only if the fingerprint you saw is the current one.
+   Requests wait up to 7 days.
+5. In the Habits app share a habit and choose the new friend ("Claude" unless you named it
+   otherwise). The share shows up the next time you use a tool of the assistant, usually within a
+   minute; the assistant tells you what was added (name and host, never keys).
+
+The friends link contains **no secret**: the habits-server, a single-use code that expires after
+24 hours and a public fingerprint. Pasting it into a chat is harmless. It cannot be used to read
+anything; a friendship exists only after you accept the request.
+
+**Revocation.** If your friend removes you from a habit, the assistant shows the share with status
+`revoked`: remove it from your list with `remove_share`. If your friend rotates the share key, the
+status is `stale-key` until a new grant arrives; open any tool (the assistant fetches new grants
+itself) or ask your friend to share again. If the sharer removed you as a friend, shares and
+friendship end for good; to reconnect create a new friends link.
+
+**Remove a friend** on `<instance>/friend`: the friendship ends on the habits-server and every
+share from this friend stops working.
+
+**Lost connect code.** The key of the identity lives in your encrypted list and is gone with it.
+Create a new connect code, create a new friends link and ask your friends to share again. The old
+identity and friendships expire on the habits-server by themselves (after 12 months of not being
+used there). Deleting your data yourself, with the code still at hand, cleans them up at once.
+
+## Add shares by invite link
 
 An invite link gives access to **one habit** that a friend shares. Links are **single use** and
 **expire after 7 days**. If a link was already used or is too old, ask your friend for a new one.
 
-There are three ways to add a share. Prefer the first two.
+There are three ways to add a share. Prefer the first two, or better the friends path above.
 
 1. **Web page.** Open `<instance>/shares/add`, sign in with your connect code, paste the invite
    link and give it a label. The key inside the link (the part after `#k=`) stays in your browser
@@ -109,7 +147,9 @@ altogether, ask your friend to stop sharing in the Habits app.
 On the instance:
 
 - one encrypted file per user, named by an id derived from the connect code. It contains your list
-  of shares (label, habits-server address, share key, reader token, date added);
+  of shares (label, habits-server address, share key, reader token, date added) and, if you
+  connected as a friend, the private keys of this server's identity for you and the keys of your
+  friends;
 - standard access logs of the web server without query strings.
 
 Not stored: your connect code, the decryption key (it lives only inside the tokens in your
@@ -120,7 +160,8 @@ Retention and deletion:
 - The file stays until you remove it or the operator deletes it. Operators can delete files that
   have not been used for a number of days; ask your operator for the period.
 - Removing all shares empties the list. To have the whole file deleted, use the deletion
-  function your instance offers, or ask the operator and tell them nothing but that you want
+  function your instance offers (it also ends your friendships and removes the identity key on the
+  habits-server first, as far as the habits-server answers), or ask the operator and tell them nothing but that you want
   your data deleted: they can only identify the file through your connect code, so give it to
   them or accept that unused files expire.
 - Tokens in your clients expire by themselves (access tokens after 1 hour, refresh tokens after

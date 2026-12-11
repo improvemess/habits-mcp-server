@@ -14,6 +14,8 @@ and what it deliberately does not protect. It is the reference for the hardening
 | Connect code (128 bit, shown once)        | Only with the user                                         | Derives `blobId` and `blobKey`                  |
 | `blobKey`                                 | Only inside the user's OAuth tokens (JWE)                  | Decrypts the user's blob                        |
 | Encrypted blob (`blobId` plus ciphertext) | Server storage                                             | Contains share keys and reader tokens           |
+| Identity private keys (friends path)      | Inside the encrypted blob                                  | Open grants, i.e. receive new share keys        |
+| Friend pins and friend graph              | Blob (pins), habits-server (who is friends with whom)      | Decide whose grants are accepted; metadata      |
 | `JWT_SECRET`                              | Server environment                                         | Source of the keys that protect OAuth tokens    |
 | Availability and the operator's network   | The instance and its internal network                      | Must not be usable as a proxy into the intranet |
 
@@ -132,6 +134,49 @@ Controls the response to every request the instance makes for a share.
   every session; users reconnect with their connect code), and keep the blob store separate from
   the secret.
 
+## Link-less sharing (friends path)
+
+The design is in [mcp-as-friend.md](mcp-as-friend.md). End-to-end encryption does not change: the
+operator can still read habits while a request runs, habits-server is still blind and never sees a
+share key in the clear.
+
+- **Identity key at rest.** The X25519 and Ed25519 private keys are inside the vault, sealed with
+  `blobKey`, which exists only in the user's tokens. A stolen blob file or backup does not open
+  grants. While a request runs the key is in memory like any share key. A stolen `JWT_SECRET`
+  together with a seen token and a copy of the blob exposes it, as for share keys. The identity can be replaced by registering a new one (`IdentityService.rotateIdentity`, not exposed in the UI yet); the old one is then deregistered.
+- **Key swap at first contact.** A malicious habits-server (or anyone who can rewrite the friends
+  link) could present a wrong key. Mitigations: the fingerprint is recomputed locally from the
+  keys and never taken from the server's claim; the link carries it so the app can pin it; the
+  user compares it by eye in both directions; this server's side is always manual (a friend
+  request is accepted only on `/friend`, after ticking that the fingerprint was compared, and the
+  accept call is rejected if the fingerprint differs from the current request). A link whose
+  fingerprint the server contradicts is never issued. A modified link in transit remains the
+  residual risk the manual comparison covers.
+- **Pinned friends.** The root keys of an accepted friend are pinned in the vault. Grants are
+  opened only if the sender device verifies from that root (endorsement chain checked locally with
+  the lib), so a hostile habits-server cannot make this server accept a grant from a key it chose.
+- **Metadata (friend graph).** habits-server learns that the identity of a user is friends with
+  other persons, which shares they grant, and when the identity signs in (that is, when the user
+  uses a tool). Invites reveal less. The operator of this server can see the same while handling
+  requests. The privacy statement says so.
+- **Orphaned identities.** A lost connect code or a vault removed by the retention cleanup leaves an
+  identity and friendships on habits-server that nobody can use or deregister (no `blobKey`). They
+  expire there after 12 months of non-use (`IDENTITY_RETENTION_DAYS`); pending grants expire after
+  90 days. The user's own deletion deregisters first. `BLOB_RETENTION_DAYS` defaults to 365 to
+  match.
+- **Lazy inbox processing.** Grants can only be opened while a request carries `blobKey`, so they
+  wait on habits-server until the next tool call (throttled per vault, one run at a time). Grants
+  that fail verification are skipped, not discarded. The redeem is irreversible, so caps and size
+  are checked first and a failed write after the redeem is reported (the sharer shares again).
+  Nothing runs without a valid token of the user.
+- **Abuse.** Friend codes are single use and expire; a request needs the user's explicit
+  confirmation; habits-server and this server rate-limit (link creation has an extra per-IP
+  limit). Vault caps: 10 identities, 100 friends, 50 shares. All outbound calls pass the SSRF
+  guard; typed errors never contain keys, tokens, codes or fingerprints of others.
+- **Revocation.** `access_revoked` shows as status `revoked`, `key_rotated` and an expired reader
+  as `stale-key`, so a revoked friend's data stops at habits-server; this cannot take back what was
+  already decrypted.
+
 ## Residual risks
 
 - The operator is trusted while a request runs (by design).
@@ -148,6 +193,8 @@ Controls the response to every request the instance makes for a share.
   old ciphertext; it stays useless without the `blobKey`, which is never stored.
 - The `add_share` counter is per process and in memory: with several instances the effective limit
   is multiplied, and a restart resets it.
+- A habits-server that withholds grants, or an attacker who rewrites a friends link and the
+  fingerprint in it together, is only caught by the user comparing fingerprints.
 - The in-memory request pipeline is not hardened against side channels on shared hosts.
 
 ## Status of issue 9
@@ -162,3 +209,4 @@ Controls the response to every request the instance makes for a share.
 | Delete the own blob                                               | Mitigated (`delete_all_shares`, `DELETE /shares/api/blob`)  |
 | Automatic cleanup of unused blobs                                 | Mitigated (`BLOB_RETENTION_DAYS`, `CLEANUP_INTERVAL_HOURS`) |
 | Logging review (morgan, error handler)                            | Mitigated and covered by a sentinel test                    |
+| Friends path: identity at rest, key swap, metadata, orphans       | Described in "Link-less sharing"                            |
