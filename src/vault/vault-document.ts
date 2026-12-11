@@ -3,13 +3,24 @@ import { isShareEntry, type ShareEntry } from './share-entry.js';
 /** Version of the decrypted document (not the envelope byte of the ciphertext). */
 export const VAULT_DOCUMENT_VERSION = 2;
 
-/** A device identity: an X25519 key pair registered on one habits-server. */
+/**
+ * A device identity registered on one habits-server: an X25519 key pair (grants) and an Ed25519
+ * key pair (signatures), all keys base64url. No v2 vault with an identity was ever written before
+ * this shape, so it replaces the earlier single-key draft without a migration.
+ */
 export interface IdentityEntry {
+  /** Normalized habits-server base URL; one identity per server. */
   serverBaseUrl: string;
-  keyId: string;
-  publicKey: string;
+  /** The server-side id of the registered identity. */
+  identityId: string;
+  /** Canonical 60-digit fingerprint of both public keys. */
+  fingerprint: string;
+  x25519PublicKey: string;
+  ed25519PublicKey: string;
   /** Secret. Only ever stored inside the vault, which is sealed with blobKey. */
-  privateKey: string;
+  x25519PrivateKey: string;
+  /** Secret. Only ever stored inside the vault, which is sealed with blobKey. */
+  ed25519PrivateKey: string;
   createdAt: string;
 }
 
@@ -41,9 +52,12 @@ function isIdentityEntry(value: unknown): value is IdentityEntry {
   return (
     isRecord(value) &&
     typeof value['serverBaseUrl'] === 'string' &&
-    typeof value['keyId'] === 'string' &&
-    typeof value['publicKey'] === 'string' &&
-    typeof value['privateKey'] === 'string' &&
+    typeof value['identityId'] === 'string' &&
+    typeof value['fingerprint'] === 'string' &&
+    typeof value['x25519PublicKey'] === 'string' &&
+    typeof value['ed25519PublicKey'] === 'string' &&
+    typeof value['x25519PrivateKey'] === 'string' &&
+    typeof value['ed25519PrivateKey'] === 'string' &&
     typeof value['createdAt'] === 'string'
   );
 }
