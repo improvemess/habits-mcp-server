@@ -59,6 +59,11 @@ empty = any public host) is parsed into `config.allowedShareHosts`. See
 - MCP tools get the caller's vault from [src/mcp/auth-context.ts](src/mcp/auth-context.ts):
   `requireMcpScope(scope)` and `requireMcpBlob()` -> `{ blobId, blobKey }`. Add tools in
   [src/mcp/tools/index.ts](src/mcp/tools/index.ts) (`registerTools(server, deps)`).
+- Share management lives in [src/shares/share-management.ts](src/shares/share-management.ts)
+  (`ShareManagementService`: `addShare`, `removeShare`, `listShares`, typed errors), independent of
+  transport; the MCP tools are in [src/mcp/tools/share-management.ts](src/mcp/tools/share-management.ts)
+  (`add_share`/`remove_share` need `habits-share:manage`, `list_shares` read or manage).
+  `createApp({ syncService, shareHostOptions })` injects the `ShareSyncService` and SSRF options.
 - Tests get a bearer for any vault identity with `bearer(identity?, scopes?)` from
   `src/__tests__/auth.ts`, or run the whole flow with `completeFlow(app)` from
   `src/__tests__/oauth-flow.ts`. Create a fresh `createApp()` per test (rate-limit counters).
