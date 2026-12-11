@@ -7,7 +7,7 @@ A user connects Claude.ai (or any MCP client) to one public instance via OAuth a
 (invite links) that friends gave them. Each user sees only the shares they added.
 
 > **Status:** under construction. The repository currently contains the project skeleton; the
-> features are tracked in the [project board](https://github.com/orgs/improvemess/projects/3).
+> features are tracked in the [issues](https://github.com/improvemess/habits-mcp-server/issues).
 
 ## Architecture and trust model
 
