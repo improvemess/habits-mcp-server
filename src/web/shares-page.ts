@@ -159,6 +159,28 @@ const SCRIPT = String.raw`(function () {
     });
   });
 
+  $('delete-ack').addEventListener('change', function () {
+    $('delete-button').disabled = !$('delete-ack').checked;
+  });
+
+  $('delete-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    if (!$('delete-ack').checked) { return; }
+    $('delete-button').disabled = true;
+    say('Deleting...', false);
+    api('DELETE', '/shares/api/blob', { confirm: true }).then(function (r) {
+      $('delete-ack').checked = false;
+      if (r.ok) {
+        csrf = '';
+        $('list').textContent = '';
+        show(false);
+        say('All your shares were deleted from this server.', false);
+      } else {
+        say(message(r, 'Deleting failed.'), true);
+      }
+    });
+  });
+
   $('logout').addEventListener('click', function () {
     api('POST', '/shares/api/logout').then(function () {
       csrf = '';
@@ -207,6 +229,15 @@ server, over the API, when you add the share.</p>
 <button id="add-button" type="submit">Add share</button>
 </form>
 <p><button id="logout" type="button">Sign out</button></p>
+<h3>Delete all my data</h3>
+<form id="delete-form" autocomplete="off">
+<p class="error"><strong>Warning: this cannot be undone.</strong> It permanently deletes your whole
+share list, including every share key and reader token, from this server. To read those shares
+again you would have to ask your friends for new invite links. Your connect code keeps working but
+finds an empty list.</p>
+<label><input id="delete-ack" type="checkbox"> I understand that all my shares will be deleted for good.</label>
+<button id="delete-button" type="submit" disabled>Delete all my shares</button>
+</form>
 </section>
 <noscript><p class="error">This page needs JavaScript to keep the invite link out of server logs.</p></noscript>`;
 

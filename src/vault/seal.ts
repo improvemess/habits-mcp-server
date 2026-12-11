@@ -5,7 +5,7 @@ const FORMAT_VERSION = 1;
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
 
-const DEFAULT_MAX_BLOB_BYTES = 64 * 1024;
+export const DEFAULT_MAX_BLOB_BYTES = 64 * 1024;
 export const DEFAULT_MAX_SHARES = 50;
 
 export interface VaultLimits {

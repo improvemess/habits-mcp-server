@@ -15,7 +15,9 @@ import {
   AmbiguousShareError,
   type ShareManagementService,
 } from '../shares/share-management.js';
+import { AddShareRateLimitError } from '../shares/add-share-rate-limit.js';
 import { UnsafeShareHostError } from '../security/unsafe-share-host-error.js';
+import { VaultLimitError } from '../vault/seal.js';
 import { deriveFromConnectCode } from '../vault/derive.js';
 import { endSession, readSession, startSession, type WebSession } from './session.js';
 import { renderSharesPage } from './shares-page.js';
@@ -33,6 +35,13 @@ interface ApiError {
 const CONSUMED_ADVICE = 'Ask the person who shared with you for a new invite link.';
 
 function mapError(error: unknown): ApiError {
+  if (error instanceof AddShareRateLimitError) {
+    return {
+      status: 429,
+      error: 'rate_limited',
+      message: 'Too many attempts to add shares. Try again later.',
+    };
+  }
   if (error instanceof DuplicateShareError) {
     return { status: 409, error: 'duplicate', message: 'This share has already been added.' };
   }
@@ -69,6 +78,13 @@ function mapError(error: unknown): ApiError {
       status: 422,
       error: 'share_limit',
       message: `You can have at most ${error.maxShares} shares. Remove one first.`,
+    };
+  }
+  if (error instanceof VaultLimitError) {
+    return {
+      status: 422,
+      error: 'vault_full',
+      message: 'Your share list is full. Remove a share first.',
     };
   }
   if (error instanceof PersistFailedAfterRedeemError) {
@@ -250,6 +266,25 @@ export function createSharesRouter(shares: ShareManagementService, secureCookies
     }
     try {
       res.json({ removed: await shares.removeShare(session.blob, String(req.params['shareId'])) });
+    } catch (error) {
+      sendError(res, error);
+    }
+  });
+
+  router.delete('/shares/api/blob', requireJson, async (req, res) => {
+    const session = await authedWithCsrf(req, res);
+    if (session === undefined) {
+      return;
+    }
+    const body = req.body as Record<string, unknown> | undefined;
+    if (body?.['confirm'] !== true) {
+      res.status(400).json({ error: 'confirm_required', message: 'Confirm the deletion.' });
+      return;
+    }
+    try {
+      await shares.deleteAll(session.blob);
+      endSession(res, secureCookies);
+      res.json({ deleted: true });
     } catch (error) {
       sendError(res, error);
     }

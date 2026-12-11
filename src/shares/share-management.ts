@@ -6,7 +6,8 @@ import {
 } from '@improvemess/lib-habits-share';
 import { assertSafeShareHost, type SafeShareOptions } from '../security/safe-fetch.js';
 import { UnsafeShareHostError } from '../security/unsafe-share-host-error.js';
-import { DEFAULT_MAX_SHARES, openShares, type VaultLimits } from '../vault/seal.js';
+import { AddShareRateLimiter } from './add-share-rate-limit.js';
+import { DEFAULT_MAX_SHARES, openShares, sealShares, type VaultLimits } from '../vault/seal.js';
 import type { ShareEntry } from '../vault/share-entry.js';
 import { updateShares } from '../vault/update-shares.js';
 import type { VaultStore } from '../vault/vault-store.js';
@@ -106,6 +107,8 @@ export interface ShareManagementOptions {
   /** SSRF guard options for the invite host check (allow-list, test resolver, ...). */
   hostOptions?: SafeShareOptions;
   limits?: VaultLimits;
+  /** Per-vault limit on `add_share` attempts. Defaults to 10 per hour. */
+  addShareLimiter?: AddShareRateLimiter;
   now?: () => Date;
 }
 
@@ -142,12 +145,16 @@ function hasUnsafeHostCause(error: unknown): UnsafeShareHostError | undefined {
  * their messages never contain invite URLs, keys or tokens.
  */
 export class ShareManagementService {
-  constructor(private readonly options: ShareManagementOptions) {}
+  constructor(private readonly options: ShareManagementOptions) {
+    this.addShareLimiter = options.addShareLimiter ?? new AddShareRateLimiter();
+  }
+
+  private readonly addShareLimiter: AddShareRateLimiter;
 
   /**
-   * Order matters because redeeming is irreversible: parse, SSRF check, open the blob and check
-   * the cap, then redeem, then write. Throws InvalidInviteError, UnsafeShareHostError,
-   * VaultDecryptError (wrong blob key), ShareLimitError, InviteConsumedError, InviteExpiredError,
+   * Order matters because redeeming is irreversible: parse, rate limit, SSRF check, open the blob and check
+   * the cap, then redeem, then write. Throws AddShareRateLimitError, InvalidInviteError, UnsafeShareHostError,
+   * VaultDecryptError (wrong blob key), ShareLimitError, VaultLimitError (before redeeming), InviteConsumedError, InviteExpiredError,
    * ShareServerError, DuplicateShareError or PersistFailedAfterRedeemError.
    */
   public async addShare(
@@ -164,6 +171,8 @@ export class ShareManagementService {
       }
       throw new InvalidInviteError('malformed-url');
     }
+    // Counted once the link parses: from here on every attempt costs DNS and network traffic.
+    this.addShareLimiter.hit(blob.blobId);
     await assertSafeShareHost(invite.serverBaseUrl, this.options.hostOptions);
 
     const maxShares = this.options.limits?.maxShares ?? DEFAULT_MAX_SHARES;
@@ -171,6 +180,24 @@ export class ShareManagementService {
     if (current.length >= maxShares) {
       throw new ShareLimitError(maxShares);
     }
+
+    // Redeeming is irreversible: make sure a generously sized entry still fits before spending it.
+    sealShares(
+      [
+        ...current,
+        {
+          shareId: 'x'.repeat(64),
+          serverBaseUrl: invite.serverBaseUrl,
+          readerToken: 'x'.repeat(512),
+          key: invite.key,
+          addedAt: new Date(0).toISOString(),
+          ...(displayName === undefined ? {} : { label: displayName }),
+        },
+      ],
+      blob.blobKey,
+      blob.blobId,
+      this.options.limits,
+    );
 
     const credentials = await this.redeem(invite.serverBaseUrl, invite.code, displayName);
     const entry: ShareEntry = {
@@ -212,15 +239,26 @@ export class ShareManagementService {
     return summarize(removed);
   }
 
+  /** Deletes the user's whole vault file. Tokens issued earlier then find an empty vault. */
+  public async deleteAll(blob: VaultBlob): Promise<void> {
+    await this.options.vaultStore.withLock(blob.blobId, () =>
+      this.options.vaultStore.delete(blob.blobId),
+    );
+  }
+
   public async listShares(blob: VaultBlob): Promise<ShareSummary[]> {
     return (await this.read(blob)).map(summarize);
   }
 
   private async read(blob: VaultBlob): Promise<ShareEntry[]> {
     const stored = await this.options.vaultStore.get(blob.blobId);
-    return stored === undefined
-      ? []
-      : openShares(stored, blob.blobKey, blob.blobId, this.options.limits);
+    if (stored === undefined) {
+      return [];
+    }
+    const shares = openShares(stored, blob.blobKey, blob.blobId, this.options.limits);
+    // Reads count as use, so retention cleanup keeps vaults that are still in use.
+    await this.options.vaultStore.touch(blob.blobId);
+    return shares;
   }
 
   private async redeem(

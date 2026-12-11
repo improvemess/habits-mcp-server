@@ -6,6 +6,7 @@ import {
   ShareSyncError,
 } from '@improvemess/lib-habits-share';
 import { createApp } from '../app.js';
+import { AddShareRateLimiter } from '../shares/add-share-rate-limit.js';
 import { MemoryVaultStore } from '../vault/memory-vault-store.js';
 import { UnsafeShareHostError } from '../security/unsafe-share-host-error.js';
 import { generateConnectCode, parseConnectCode } from '../connect-code/connect-code.js';
@@ -30,6 +31,7 @@ function setup(redeem = vi.fn()): {
     vaultStore: store,
     syncService: { redeemInviteOrFail: redeem } as unknown as ShareSyncService,
     shareHostOptions: { resolver: () => Promise.resolve(['93.184.216.34']) },
+    addShareLimiter: new AddShareRateLimiter({ max: 1000 }),
   });
   return { app, store, redeem };
 }

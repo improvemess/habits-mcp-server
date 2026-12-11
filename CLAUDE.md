@@ -33,6 +33,15 @@ domain.
   `ShareEntry[]`; `blobKey` lives only inside the user's OAuth tokens (JWE).
 - **Never log** invite URLs, share keys, connect codes or tokens, and never put them in error
   messages.
+- Limits and retention come from `config.ts` env vars (`MAX_SHARES_PER_BLOB`, `MAX_BLOB_BYTES`,
+  `ADD_SHARE_MAX_PER_HOUR`, `BLOB_RETENTION_DAYS`, `CLEANUP_INTERVAL_HOURS`); `createApp()` takes
+  `limits` and `addShareLimiter` for tests. Every cap must be checked **before** the invite is
+  redeemed. Anything that reads or writes a vault must `touch` it (retention cleanup in
+  `src/vault/cleanup.ts`, started from `index.ts`, not from `createApp`).
+- Users can delete their vault (`delete_all_shares` tool, `DELETE /shares/api/blob`). OAuth clients
+  are deliberately not capped (stateless registration); see `docs/threat-model.md`.
+- `src/logging.test.ts` drives every route and tool with sentinel secrets; when you add a route or
+  tool, add it there. The final error handler in `app.ts` must never echo or log error messages.
 - Redeeming an invite is the irreversible step: decrypt the blob first, then redeem, then write.
 
 ### Outbound requests (SSRF guard)

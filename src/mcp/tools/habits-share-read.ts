@@ -10,7 +10,7 @@ import {
 } from '@improvemess/lib-habits-share';
 import { redactSecrets, toShareConfig } from '../../habits/overview.js';
 import { SCOPE_READ } from '../../oauth/scopes.js';
-import { openShares, VaultDecryptError } from '../../vault/seal.js';
+import { openShares, VaultDecryptError, type VaultLimits } from '../../vault/seal.js';
 import type { VaultStore } from '../../vault/vault-store.js';
 import { requireMcpBlob, requireMcpScope } from '../auth-context.js';
 
@@ -41,14 +41,14 @@ function text(
 
 type Loaded = { shares: ShareConfig[] } | { failure: ReturnType<typeof text> };
 
-async function loadShares(vaultStore: VaultStore): Promise<Loaded> {
+async function loadShares(vaultStore: VaultStore, limits?: VaultLimits): Promise<Loaded> {
   const { blobId, blobKey } = requireMcpBlob();
   const sealed = await vaultStore.get(blobId);
   if (sealed === undefined) {
     return { shares: [] };
   }
   try {
-    const shares = openShares(sealed, blobKey, blobId).map(toShareConfig);
+    const shares = openShares(sealed, blobKey, blobId, limits).map(toShareConfig);
     await vaultStore.touch(blobId);
     return { shares };
   } catch (err) {
@@ -66,7 +66,7 @@ async function loadShares(vaultStore: VaultStore): Promise<Loaded> {
 
 export function registerReadTools(
   server: McpServer,
-  deps: { vaultStore: VaultStore; habitOverview: HabitOverviewService },
+  deps: { vaultStore: VaultStore; habitOverview: HabitOverviewService; limits?: VaultLimits },
 ): void {
   server.registerTool(
     'habits_share_list',
@@ -77,7 +77,7 @@ export function registerReadTools(
     },
     async ({ fields }) => {
       requireMcpScope(SCOPE_READ);
-      const loaded = await loadShares(deps.vaultStore);
+      const loaded = await loadShares(deps.vaultStore, deps.limits);
       if ('failure' in loaded) {
         return loaded.failure;
       }
@@ -106,7 +106,7 @@ export function registerReadTools(
     },
     async ({ habit, since, fields }) => {
       requireMcpScope(SCOPE_READ);
-      const loaded = await loadShares(deps.vaultStore);
+      const loaded = await loadShares(deps.vaultStore, deps.limits);
       if ('failure' in loaded) {
         return loaded.failure;
       }
