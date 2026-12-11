@@ -20,10 +20,9 @@ The package is **ESM-only**: relative imports need explicit `.js` extensions. It
 A public, **multi-tenant** remote MCP server for reading end-to-end encrypted
 [Improvemess Habits](https://github.com/improvemess/habits) shares. All decryption and sync logic
 lives in [`@improvemess/lib-habits-share`](https://github.com/improvemess/lib-habits-share); this
-repository wires OAuth, per-user storage and HTTP/MCP transport around it. Its stateless
-single-user sibling is [`habits-share-server`](https://github.com/improvemess/habits-share-server);
-keep the read tools, `fields` handling and TSV output behaviorally identical (shared code lives in
-the lib's `habit-overview` domain).
+repository wires OAuth, per-user storage and HTTP/MCP transport around it. The read logic
+(listing/reading shares, `fields` handling, TSV output) lives in the lib's `habit-overview`
+domain.
 
 ### Trust model and storage
 

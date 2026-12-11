@@ -19,8 +19,6 @@ A user connects Claude.ai (or any MCP client) to one public instance via OAuth a
 - There is **no user database.** A random 128-bit *connect code* (shown once) is turned via HKDF
   into a `blobId` and a `blobKey`. The server stores only the `blobId` and the ciphertext of the
   user's share list; the `blobKey` lives only inside the user's OAuth tokens.
-- If you would rather run your own stateless single-user server, see
-  [`habits-share-server`](https://github.com/improvemess/habits-share-server).
 
 ## Security
 
