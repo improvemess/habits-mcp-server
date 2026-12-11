@@ -6,8 +6,14 @@ Multi-tenant remote MCP server (OAuth) for reading end-to-end encrypted
 A user connects Claude.ai (or any MCP client) to one public instance via OAuth and adds the shares
 (invite links) that friends gave them. Each user sees only the shares they added.
 
-> **Status:** under construction. OAuth, the consent page and the read tools are in place; the
-> remaining MCP tools are tracked in the [issues](https://github.com/improvemess/habits-mcp-server/issues).
+## Documentation
+
+- [User guide](docs/user-guide.md): connect Claude.ai or Claude Code, the connect code, add and
+  remove shares.
+- [Privacy statement](docs/privacy.md): what is stored, retention and deletion.
+- [Deployment](docs/deployment.md): Docker with a persistent volume, reverse proxy, backups,
+  secret rotation.
+- [Threat model](docs/threat-model.md).
 
 ## Architecture and trust model
 
@@ -126,6 +132,8 @@ Copy `.env.example` to `.env`.
 | `DATA_DIR`        | no       | Directory for the encrypted vault files (default `./data`)                         |
 | `PORT`            | no       | Listen port (default `3000`)                                                       |
 | `TRUST_PROXY`     | no       | Number of reverse proxies in front (default `0`), for per-client rate limits       |
+
+The Docker image sets `DATA_DIR=/data` and declares it a volume; see [Deployment](docs/deployment.md).
 
 ## Development
 

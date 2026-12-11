@@ -211,6 +211,13 @@ describe('FileVaultStore', () => {
     expect((await readdir(nested)).filter((n) => n.endsWith('.tmp'))).toEqual([]);
   });
 
+  it('keeps blobs across store instances (restart with a persistent volume)', async () => {
+    await new FileVaultStore(dir).put(id, new Uint8Array([1, 2, 3]));
+    const afterRestart = new FileVaultStore(dir);
+    expect(await afterRestart.get(id)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(await afterRestart.listIds()).toEqual([id]);
+  });
+
   it('cleans up the tmp file when the write fails', async () => {
     const store = new FileVaultStore(dir);
     await mkdir(path.join(dir, `${id}.vault`));

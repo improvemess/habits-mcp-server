@@ -15,7 +15,7 @@
     "lint:prettier": "prettier \"src/**/*.ts\" --cache --check",
     "lint:types": "tsc --noEmit --skipLibCheck -p tsconfig.test.json",
     "lint:knip": "knip",
-    "lint:md": "markdownlint-cli2 \"*.md\" \"!CHANGELOG.md\"",
+    "lint:md": "markdownlint-cli2 \"*.md\" \"docs/*.md\" \"!CHANGELOG.md\"",
     "lint:links": "markdown-link-check README.md --config .markdown-link-check.json",
     "lint:audit": "audit-ci --config audit-ci.jsonc",
     "lint": "npm run lint:eslint && npm run lint:prettier && npm run lint:types && npm run lint:knip && npm run lint:md",

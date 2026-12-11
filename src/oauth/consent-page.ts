@@ -204,7 +204,11 @@ your shares (invite credentials). Nothing else.</li>
 <li>Not stored: the connect code, the decryption key, your habits, your tokens.</li>
 <li>While you use a connected app, the key travels inside your access token; the server decrypts
 shares only to answer a request.</li>
-</ul>`,
+</ul>
+<p>The full <a href="https://github.com/improvemess/habits-mcp-server/blob/main/docs/privacy.md"
+rel="noopener noreferrer">privacy statement</a> and the
+<a href="https://github.com/improvemess/habits-mcp-server/blob/main/docs/user-guide.md"
+rel="noopener noreferrer">user guide</a> describe what is stored, retention and deletion.</p>`,
     ),
   );
 }
