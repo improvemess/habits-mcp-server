@@ -16,6 +16,7 @@ import { createSafeFetch, type SafeShareOptions } from './security/safe-fetch.js
 import { ShareManagementService } from './shares/share-management.js';
 import { FileVaultStore } from './vault/file-vault-store.js';
 import type { VaultStore } from './vault/vault-store.js';
+import { createSharesRouter } from './web/shares-router.js';
 
 export interface AppOptions {
   vaultStore?: VaultStore;
@@ -59,6 +60,7 @@ export function createApp(options: AppOptions = {}): express.Application {
 
   // Consent submit + privacy page must precede the SDK router (which owns /authorize).
   app.use(createConsentRouter(provider));
+  app.use(createSharesRouter(shares, baseUrl.protocol === 'https:'));
   app.use(
     mcpAuthRouter({
       provider,

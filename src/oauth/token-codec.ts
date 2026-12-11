@@ -11,7 +11,7 @@ import { config } from '../config.js';
 const ALG = 'dir';
 const ENC = 'A256GCM';
 
-export type TokenPurpose = 'client' | 'access' | 'refresh' | 'consent';
+export type TokenPurpose = 'client' | 'access' | 'refresh' | 'consent' | 'session';
 
 const keys = new Map<TokenPurpose, Uint8Array>();
 
