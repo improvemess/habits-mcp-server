@@ -97,6 +97,13 @@ describe('authorization request', () => {
     expect(page.html).toContain('href="/docs/privacy"');
   });
 
+  it('links the privacy page to the full privacy statement and the user guide', async () => {
+    const res = await request(app).get('/docs/privacy');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('docs/privacy.md');
+    expect(res.text).toContain('docs/user-guide.md');
+  });
+
   it('uses a fresh nonce per response', async () => {
     const clientId = await registerClient(app);
     const nonces = new Set<string | undefined>();

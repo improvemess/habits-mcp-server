@@ -24,6 +24,8 @@ ARG APP_VERSION=dev
 ENV NODE_ENV=production
 ENV APP_VERSION=$APP_VERSION
 ENV PORT=3000
+# Encrypted per-user vault files live here; mount a volume on it to keep them across restarts.
+ENV DATA_DIR=/data
 
 WORKDIR /app
 
@@ -37,6 +39,11 @@ RUN --mount=type=secret,id=npmtoken \
     sed -i '/authToken/d' .npmrc
 
 COPY --from=builder /app/dist ./dist
+
+# The vault directory must be writable by the unprivileged user, also for a fresh named volume
+# (Docker copies this directory's ownership into an empty named volume on first use).
+RUN mkdir -p /data && chown app:app /data && chmod 700 /data
+VOLUME /data
 
 USER app
 
