@@ -1,3 +1,10 @@
+## [1.3.0](https://github.com/improvemess/habits-mcp-server/compare/v1.2.0...v1.3.0) (2026-12-11)
+
+### Features
+
+* add MCP tools to add, remove and list shares ([#19](https://github.com/improvemess/habits-mcp-server/issues/19)) ([c0ad392](https://github.com/improvemess/habits-mcp-server/commit/c0ad3923e12cf8be8ffb5f081b2ed6e0edbff110))
+* add read tools backed by the user's vault ([#18](https://github.com/improvemess/habits-mcp-server/issues/18)) ([e09e04c](https://github.com/improvemess/habits-mcp-server/commit/e09e04cef4353e968a4f6cbb391ecdf6b939b120))
+
 ## [1.2.0](https://github.com/improvemess/habits-mcp-server/compare/v1.1.0...v1.2.0) (2026-12-11)
 
 * drop references to the archived habits-share-server ([#17](https://github.com/improvemess/habits-mcp-server/issues/17)) ([79ff9e5](https://github.com/improvemess/habits-mcp-server/commit/79ff9e591212e00f8f7a9f0bbe296ebfaed79735))
