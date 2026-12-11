@@ -204,6 +204,9 @@ your shares (invite credentials). Nothing else.</li>
 <li>Not stored: the connect code, the decryption key, your habits, your tokens.</li>
 <li>While you use a connected app, the key travels inside your access token; the server decrypts
 shares only to answer a request.</li>
+<li>If you connect this server as a friend in the Habits app, the encrypted list also holds an
+identity key for you, and the sync server learns who is friends with whom. It still cannot read
+habits, and the operator still can while a request is processed.</li>
 </ul>
 <p>The full <a href="https://github.com/improvemess/habits-mcp-server/blob/main/docs/privacy.md"
 rel="noopener noreferrer">privacy statement</a> and the

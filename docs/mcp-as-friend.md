@@ -1,9 +1,11 @@
 # The MCP server as a friend: link-less sharing with a friends link
 
-Status: **proposal.** It depends on the spec for link-less sharing,
-[habits-server#25](https://github.com/improvemess/habits-server/issues/25), and on the epic
-[habits#36](https://github.com/improvemess/habits/issues/36). Nothing here is implemented yet; the
-invite-link path described in the [user guide](user-guide.md) is what works today.
+Status: **implemented** (the design below, with implementation notes where the code decided a
+detail). It follows the spec for link-less sharing,
+[habits-server#25](https://github.com/improvemess/habits-server/issues/25), and belongs to the epic
+[habits#36](https://github.com/improvemess/habits/issues/36). The invite-link path stays supported;
+the [user guide](user-guide.md) describes both, the [threat model](threat-model.md) and the
+[privacy statement](privacy.md) cover what the friends path adds.
 
 ## Why
 
