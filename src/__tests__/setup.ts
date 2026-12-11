@@ -1,2 +1,3 @@
-// Test environment defaults go here (secrets are added together with the features that need them).
-export {};
+process.env['JWT_SECRET'] ??= 'test-jwt-secret';
+process.env['PUBLIC_BASE_URL'] ??= 'http://localhost:3000';
+process.env['DATA_DIR'] ??= './data-test-unused';

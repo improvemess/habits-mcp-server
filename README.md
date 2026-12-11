@@ -6,8 +6,8 @@ Multi-tenant remote MCP server (OAuth) for reading end-to-end encrypted
 A user connects Claude.ai (or any MCP client) to one public instance via OAuth and adds the shares
 (invite links) that friends gave them. Each user sees only the shares they added.
 
-> **Status:** under construction. The repository currently contains the project skeleton; the
-> features are tracked in the [issues](https://github.com/improvemess/habits-mcp-server/issues).
+> **Status:** under construction. OAuth and the consent page are in place; the MCP tools are
+> tracked in the [issues](https://github.com/improvemess/habits-mcp-server/issues).
 
 ## Architecture and trust model
 
@@ -29,6 +29,52 @@ addresses, validated redirects, pinned connections, timeout and size cap). Set
 `ALLOWED_SHARE_HOSTS` (comma-separated host names, `*.example.com` allowed; empty = any public
 host) to restrict an instance to known habits-servers. See the
 [threat model](docs/threat-model.md) for assets, actors, mitigations and residual risks.
+
+## OAuth flow
+
+The MCP endpoint `/mcp` (Streamable HTTP, stateless) is protected by OAuth 2.1 with PKCE (S256
+only):
+
+1. An MCP client discovers `/.well-known/oauth-protected-resource/mcp` and
+   `/.well-known/oauth-authorization-server`, and registers itself at `/register` (Dynamic Client
+   Registration).
+2. It sends the user to `/authorize`. The consent page lets the user *create a new connect code*
+   (shown once, with a required "I stored it" confirmation) or *enter an existing one*. The code is
+   never stored, logged or put into a URL; it is turned via HKDF into `blobId` + `blobKey`.
+3. The client exchanges the authorization code at `/token` and later refreshes tokens
+   (`refresh_token` grant; every exchange issues a new pair).
+
+Scopes: `habits-share:read` and `habits-share:manage` (all granted when none is requested).
+
+Design notes:
+
+- **Stateless clients.** The `client_id` is an encrypted token carrying the registered redirect URIs
+  and name, so there is no client table. Redirect URIs must be `https` or `http` on a loopback host,
+  at most 5 per client. All clients are public (PKCE, no secret).
+- **Tokens.** Access (1 hour) and refresh (30 days) tokens are encrypted JWTs (JWE `dir`/`A256GCM`,
+  key derived from `JWT_SECRET` via HKDF, one key per token kind) carrying `blobId`, `blobKey`,
+  client id and scopes. There is no server-side token state, hence no revocation list: a refresh
+  token stays valid until it expires; rotating `JWT_SECRET` invalidates everything.
+- **Authorization codes** live in memory only (5 minutes, single use, bound to client, redirect URI
+  and PKCE challenge) because they carry the `blobKey`. A restart drops pending logins.
+- **Consent page.** Server-rendered HTML without scripts, a per-response CSP nonce,
+  `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, and CSRF protection (double submit: a
+  `SameSite=Strict` cookie must match the nonce inside the encrypted request token). `/authorize`,
+  `/authorize/consent`, `/token` and `/register` are rate limited. Access logs omit query strings.
+- A wrong or malformed connect code always yields the same generic error; the vault is not
+  consulted, so the page never reveals whether a vault exists.
+
+## Configuration
+
+Copy `.env.example` to `.env`.
+
+| Variable          | Required | Description                                                                        |
+| ----------------- | -------- | ---------------------------------------------------------------------------------- |
+| `JWT_SECRET`      | yes      | Source of the key that encrypts all tokens (HKDF)                                  |
+| `PUBLIC_BASE_URL` | yes      | Public origin, e.g. `https://habits-mcp.example.com` (https, or http on localhost) |
+| `DATA_DIR`        | no       | Directory for the encrypted vault files (default `./data`)                         |
+| `PORT`            | no       | Listen port (default `3000`)                                                       |
+| `TRUST_PROXY`     | no       | Number of reverse proxies in front (default `0`), for per-client rate limits       |
 
 ## Development
 
