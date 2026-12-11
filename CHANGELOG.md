@@ -1,3 +1,10 @@
+## [1.5.0](https://github.com/improvemess/habits-mcp-server/compare/v1.4.0...v1.5.0) (2026-12-11)
+
+### Features
+
+* add Docker deployment docs and the user guide ([#21](https://github.com/improvemess/habits-mcp-server/issues/21)) ([079f732](https://github.com/improvemess/habits-mcp-server/commit/079f732e30135122a3d7681a4fadec2be6f6d1b3))
+* harden the public instance (limits, data deletion, cleanup) ([#22](https://github.com/improvemess/habits-mcp-server/issues/22)) ([ea873ed](https://github.com/improvemess/habits-mcp-server/commit/ea873ed22f0fc92089445dddfef19164b43e99f9))
+
 ## [1.4.0](https://github.com/improvemess/habits-mcp-server/compare/v1.3.0...v1.4.0) (2026-12-11)
 
 ### Features
