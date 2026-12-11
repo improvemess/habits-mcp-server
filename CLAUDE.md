@@ -45,11 +45,30 @@ paths, queries or fragments). `ALLOWED_SHARE_HOSTS` (comma-separated, `*.example
 empty = any public host) is parsed into `config.allowedShareHosts`. See
 [docs/threat-model.md](docs/threat-model.md).
 
+### OAuth and MCP
+
+- [src/oauth/](src/oauth) implements the SDK's `OAuthServerProvider`
+  ([provider.ts](src/oauth/provider.ts)); `mcpAuthRouter` + `requireBearerAuth` are wired in
+  [src/app.ts](src/app.ts). Clients are stateless (the `client_id` is a JWE), tokens are JWEs
+  ([token-codec.ts](src/oauth/token-codec.ts), one HKDF key per purpose), authorization codes are
+  in-memory only ([auth-code-store.ts](src/oauth/auth-code-store.ts)).
+- The consent page ([consent-page.ts](src/oauth/consent-page.ts),
+  [consent-router.ts](src/oauth/consent-router.ts)) carries its state in an encrypted hidden field
+  and a double-submit CSRF cookie; no scripts, CSP with nonce. Wrong connect codes must always give
+  the same generic error. Never log request bodies or query strings (the access log prints paths
+  only).
+- MCP tools get the caller's vault from [src/mcp/auth-context.ts](src/mcp/auth-context.ts):
+  `requireMcpScope(scope)` and `requireMcpBlob()` -> `{ blobId, blobKey }`. Add tools in
+  [src/mcp/tools/index.ts](src/mcp/tools/index.ts) (`registerTools(server, deps)`).
+- Tests get a bearer for any vault identity with `bearer(identity?, scopes?)` from
+  `src/__tests__/auth.ts`, or run the whole flow with `completeFlow(app)` from
+  `src/__tests__/oauth-flow.ts`. Create a fresh `createApp()` per test (rate-limit counters).
+
 ### Test conventions
 
 - Tests use `supertest` against a real Express app (`createApp()`); inject collaborators as
   parameters with `vi.fn()` instead of module-level `vi.mock`.
-- `src/__tests__/setup.ts` sets the environment for tests.
+- `src/__tests__/setup.ts` sets `JWT_SECRET`, `PUBLIC_BASE_URL` and `DATA_DIR` for tests.
 - Coverage threshold is 80% on all metrics. No `test.only`/`describe.only`.
 
 ### ESLint rules worth knowing
