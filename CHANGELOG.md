@@ -1,3 +1,11 @@
+## [1.6.0](https://github.com/improvemess/habits-mcp-server/compare/v1.5.0...v1.6.0) (2026-12-11)
+
+* propose the MCP server as a friend with a friends link ([#23](https://github.com/improvemess/habits-mcp-server/issues/23)) ([10d4d0e](https://github.com/improvemess/habits-mcp-server/commit/10d4d0e8696c6ffe171e001cfb6a7d4e5792ce4f))
+
+### Features
+
+* update a share when a new invite for it is redeemed ([#33](https://github.com/improvemess/habits-mcp-server/issues/33)) ([b07d3dc](https://github.com/improvemess/habits-mcp-server/commit/b07d3dcdc65e9458aa286c448c6373f05f8eb5e1))
+
 ## [1.5.0](https://github.com/improvemess/habits-mcp-server/compare/v1.4.0...v1.5.0) (2026-12-11)
 
 ### Features
