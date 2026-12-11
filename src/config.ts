@@ -47,6 +47,8 @@ export const config = {
   jwtSecret: requireEnv('JWT_SECRET'),
   /** Public origin of this server (issuer of the OAuth tokens), without trailing slash. */
   publicBaseUrl,
+  /** habits-server pre-filled on the /friend page. */
+  defaultHabitsServer: process.env['DEFAULT_HABITS_SERVER'] ?? 'https://habits.improvemess.com',
   /** Directory of the encrypted per-user vault files. */
   dataDir: process.env['DATA_DIR'] ?? './data',
   /** Number of reverse proxies in front of the server (Express `trust proxy`), for rate limiting. */

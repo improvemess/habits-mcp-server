@@ -1,6 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
-import { rateLimit } from 'express-rate-limit';
 import { parseConnectCode } from '../connect-code/connect-code.js';
 import { GENERIC_CODE_ERROR } from '../oauth/consent-page.js';
 import {
@@ -18,10 +16,20 @@ import { AddShareRateLimitError } from '../shares/add-share-rate-limit.js';
 import { UnsafeShareHostError } from '../security/unsafe-share-host-error.js';
 import { VaultLimitError } from '../vault/seal.js';
 import { deriveFromConnectCode } from '../vault/derive.js';
-import { endSession, readSession, startSession, type WebSession } from './session.js';
+import {
+  authed,
+  authedWithCsrf,
+  limiter,
+  noStore,
+  requireJson,
+  stringField,
+} from './web-common.js';
+import { endSession, readSession, startSession } from './session.js';
+import type { FriendService } from '../friends/friend-service.js';
+import { registerFriendRoutes } from './friend-routes.js';
+import { renderFriendPage } from './friend-page.js';
 import { renderSharesPage } from './shares-page.js';
 
-const WINDOW_MS = 15 * 60 * 1000;
 const MAX_INVITE_LENGTH = 2048;
 const MAX_NAME_LENGTH = 100;
 
@@ -112,79 +120,22 @@ function sendError(res: Response, error: unknown): void {
   res.status(mapped.status).json({ error: mapped.error, message: mapped.message });
 }
 
-function sameSecret(a: string, b: string): boolean {
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-  return left.length === right.length && timingSafeEqual(left, right);
-}
-
-function stringField(req: Request, name: string, max: number): string | undefined {
-  const body = req.body as Record<string, unknown> | undefined;
-  const value = body?.[name];
-  return typeof value === 'string' && value.length <= max ? value : undefined;
-}
-
-function limiter(limit: number, onlyReads?: boolean): ReturnType<typeof rateLimit> {
-  return rateLimit({
-    ...(onlyReads === undefined
-      ? {}
-      : { skip: (req: Request): boolean => (req.method === 'GET') !== onlyReads }),
-    windowMs: WINDOW_MS,
-    limit,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { error: 'rate_limited', message: 'Too many attempts, try again later.' },
-  });
-}
-
-function noStore(_req: Request, res: Response, next: NextFunction): void {
-  res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Referrer-Policy', 'no-referrer');
-  next();
-}
-
-/**
- * CSRF defence for state-changing requests, layered: the session cookie is SameSite=Strict, the
- * body must be JSON (a non-simple content type, so cross-origin pages cannot send it without a
- * CORS preflight, and this server sends no CORS headers) and `X-CSRF-Token` must equal the nonce
- * inside the encrypted session (double submit; the nonce is only readable by same-origin script).
- */
-function requireJson(req: Request, res: Response, next: NextFunction): void {
-  if (req.is('application/json') === false || req.is('application/json') === null) {
-    res.status(415).json({ error: 'bad_request', message: 'Send JSON.' });
-    return;
-  }
-  next();
-}
-
 /** Web page + JSON API to add, list and remove shares without the key passing through a chat. */
-export function createSharesRouter(shares: ShareManagementService, secureCookies: boolean): Router {
+export function createSharesRouter(
+  shares: ShareManagementService,
+  secureCookies: boolean,
+  friends?: { service: FriendService; defaultServer: string },
+): Router {
   const router = Router();
-  const authed = async (req: Request, res: Response): Promise<WebSession | undefined> => {
-    const session = await readSession(req);
-    if (session === undefined) {
-      res
-        .status(401)
-        .json({ error: 'unauthenticated', message: 'Sign in with your connect code.' });
-    }
-    return session;
-  };
-  const authedWithCsrf = async (req: Request, res: Response): Promise<WebSession | undefined> => {
-    const session = await authed(req, res);
-    if (session === undefined) {
-      return undefined;
-    }
-    const token = req.headers['x-csrf-token'];
-    if (typeof token !== 'string' || !sameSecret(token, session.csrf)) {
-      res.status(403).json({ error: 'csrf', message: 'The request could not be verified.' });
-      return undefined;
-    }
-    return session;
-  };
-
   router.get('/shares/add', limiter(120), (_req, res) => {
     renderSharesPage(res);
   });
+  if (friends !== undefined) {
+    const { defaultServer } = friends;
+    router.get('/friend', limiter(120), (_req, res) => {
+      renderFriendPage(res, defaultServer);
+    });
+  }
 
   router.use('/shares/api', noStore, express.json({ limit: '8kb' }));
   router.use('/shares/api/login', limiter(10));
@@ -285,6 +236,10 @@ export function createSharesRouter(shares: ShareManagementService, secureCookies
       sendError(res, error);
     }
   });
+
+  if (friends !== undefined) {
+    registerFriendRoutes(router, friends.service);
+  }
 
   router.use(
     '/shares/api',

@@ -62,6 +62,23 @@ MCP side's requirement list, not the final format.
    grant with the identity key from the user's vault, redeems it for a per-friend reader token and
    stores the new share. The tools report what was added.
 
+## Implementation notes: the `/friend` page
+
+- `GET /friend` (page) and `/shares/api/friend/*` (JSON) reuse the web session of `/shares/add`
+  (connect code, 15-minute cookie, CSRF double submit, rate limits); link creation has an extra
+  per-IP limit. The API sits under `/shares/api` because the cookie is scoped to `/shares`.
+- The link is form B of the spec (`<instance>/friend#s=&c=&fp=&v=1`, built with `URLSearchParams`).
+  The same page is its landing page: it reads the fragment client-side and offers
+  `improvemess-habits://friend?...`. The fragment is never sent to the server.
+- The fingerprint in the link is the one recomputed locally from the stored keys; a friend code
+  response that names another fingerprint is refused. The QR code is computed server-side as one SVG
+  path and drawn with DOM calls (no markup injection, no client-side library).
+- Friend requests are confirmed on this page (the spec's issuer side): the user ticks that the
+  fingerprint matches the app, the page sends the fingerprint back, and the server accepts only if it
+  equals the one recomputed from the requester's keys at that moment. Then the requester's root keys
+  are pinned in the vault `friends`. Removing a friend ends the friendship on habits-server and drops
+  the pin.
+
 ## Vault format v2
 
 The vault document is today a list of shares (`ShareEntry[]`). It becomes a versioned document:

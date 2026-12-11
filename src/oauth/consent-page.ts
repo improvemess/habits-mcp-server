@@ -8,7 +8,7 @@ const COOKIE_MAX_AGE_MS = 15 * 60 * 1000;
 
 export const GENERIC_CODE_ERROR = 'That did not work. Check the connect code and try again.';
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

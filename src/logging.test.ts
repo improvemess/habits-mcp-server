@@ -50,7 +50,10 @@ describe('logging hygiene', () => {
     } as unknown as HabitOverviewService;
     const app = createApp({
       vaultStore: store,
-      syncService: { redeemInviteOrFail: redeem } as unknown as ShareSyncService,
+      syncService: {
+        redeemInviteOrFail: redeem,
+        registerIdentityOrFail: vi.fn().mockRejectedValue(new Error(`register said ${KEY}`)),
+      } as unknown as ShareSyncService,
       shareHostOptions: { resolver: () => Promise.resolve(['93.184.216.34']) },
       habitOverview,
     });
@@ -124,6 +127,24 @@ describe('logging hygiene', () => {
       .set('Content-Type', 'application/json')
       .send(`{"inviteUrl": "${BODY_SECRET}", broken`);
     expect(JSON.stringify(garbageWeb.body) + garbageWeb.text).not.toContain(BODY_SECRET);
+    await request(app).get('/friend');
+    await request(app).get('/shares/api/friend/overview').set('Cookie', cookie);
+    await authed(request(app).post('/shares/api/friend/link')).send({
+      serverBaseUrl: `https://habits.example.com/${BODY_SECRET}`,
+    });
+    await authed(request(app).post('/shares/api/friend/accept')).send({
+      serverBaseUrl: 'https://habits.example.com',
+      requestId: BODY_SECRET,
+      fingerprint: BODY_SECRET,
+    });
+    await authed(request(app).post('/shares/api/friend/decline')).send({
+      serverBaseUrl: 'https://habits.example.com',
+      requestId: BODY_SECRET,
+    });
+    await authed(request(app).post('/shares/api/friend/remove')).send({
+      serverBaseUrl: 'https://habits.example.com',
+      friendshipId: BODY_SECRET,
+    });
     await authed(request(app).delete('/shares/api/blob')).send({ confirm: true });
     await authed(request(app).post('/shares/api/logout')).send({});
     await request(app).get('/health');
