@@ -22,6 +22,14 @@ A user connects Claude.ai (or any MCP client) to one public instance via OAuth a
 - If you would rather run your own stateless single-user server, see
   [`habits-share-server`](https://github.com/improvemess/habits-share-server).
 
+## Security
+
+Outbound requests to share servers are guarded against SSRF (https only, no private or metadata
+addresses, validated redirects, pinned connections, timeout and size cap). Set
+`ALLOWED_SHARE_HOSTS` (comma-separated host names, `*.example.com` allowed; empty = any public
+host) to restrict an instance to known habits-servers. See the
+[threat model](docs/threat-model.md) for assets, actors, mitigations and residual risks.
+
 ## Development
 
 ```bash

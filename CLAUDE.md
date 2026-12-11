@@ -36,6 +36,15 @@ the lib's `habit-overview` domain).
   messages.
 - Redeeming an invite is the irreversible step: decrypt the blob first, then redeem, then write.
 
+### Outbound requests (SSRF guard)
+
+All requests to habits-servers must go through `createSafeFetch` from `src/security/` (pass it
+as `fetchImpl` to `ShareSyncService.createInstance`), and invite hosts are checked with
+`assertSafeShareHost`. Errors are `UnsafeShareHostError` (typed `reason`, message never contains
+paths, queries or fragments). `ALLOWED_SHARE_HOSTS` (comma-separated, `*.example.com` allowed,
+empty = any public host) is parsed into `config.allowedShareHosts`. See
+[docs/threat-model.md](docs/threat-model.md).
+
 ### Test conventions
 
 - Tests use `supertest` against a real Express app (`createApp()`); inject collaborators as
