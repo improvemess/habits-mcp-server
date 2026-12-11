@@ -49,6 +49,8 @@ export const config = {
   publicBaseUrl,
   /** habits-server pre-filled on the /friend page. */
   defaultHabitsServer: process.env['DEFAULT_HABITS_SERVER'] ?? 'https://habits.improvemess.com',
+  /** Minimum seconds between two inbox runs (grants from friends) per vault. */
+  inboxThrottleSeconds: intFromEnv('INBOX_THROTTLE_SECONDS', 60, 0),
   /** Directory of the encrypted per-user vault files. */
   dataDir: process.env['DATA_DIR'] ?? './data',
   /** Number of reverse proxies in front of the server (Express `trust proxy`), for rate limiting. */

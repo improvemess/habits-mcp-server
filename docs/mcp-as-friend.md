@@ -113,6 +113,21 @@ The inbox can only be processed while a request carries the user's `blobKey`. Th
 - Grants wait on habits-server until the next request. Its retention for unredeemed grants must be
   long enough for typical gaps between uses, or the user shares again.
 
+Implemented in `src/inbox/inbox-service.ts` (`InboxService`), called at the start of
+`habits_share_list`, `habits_share_get_entries` and `list_shares`:
+
+- Throttled to one run per vault per `INBOX_THROTTLE_SECONDS` (default 60); concurrent calls for a
+  vault wait for the running one, so a grant is never redeemed twice. Per grant: the friend must be
+  pinned in the vault (confirmed on `/friend`), the sender device must verify against the pinned
+  root, the grant must open (sender signature first), the caps must allow it; only then it is
+  redeemed and written. A grant for a known share with a key revision lower than the stored one is
+  skipped; an equal or higher one replaces key, token and revision and keeps the label.
+- Broken, unverifiable, unknown or duplicate grants and unreachable servers are skipped and
+  summarised per host in the tool output (host and label only, never keys or tokens). They are
+  not discarded on habits-server.
+- Decision: the inbox runs for every tool call regardless of scope, because the user has chosen to
+  share to this server in the app and the vault is shared by all clients of a connect code.
+
 ## Revocation and key rotation
 
 - A reader of a revoked share fails with a machine-readable code
