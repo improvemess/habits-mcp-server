@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
+import { ShareAccessError } from '@improvemess/lib-habits-share';
 import type {
   HabitEntriesResult,
   HabitListItem,
@@ -152,6 +153,30 @@ describe('habits_share_list', () => {
     expect(raw).not.toContain(SECRET_TOKEN);
   });
 
+  it('reports revoked and stale-key shares with advice and keeps healthy ones', async () => {
+    const { service } = fakeOverview({
+      listShares: () => [
+        item('a'),
+        item('b', { status: 'error', error: `x ${SECRET_TOKEN}`, errorReason: 'access-revoked' }),
+        item('c', { status: 'error', errorReason: 'stale-key' }),
+        item('d', { status: 'error', errorReason: 'reader-expired' }),
+        item('e', { status: 'error', errorReason: 'other' }),
+      ],
+    });
+    const { app, auth } = await setup([entry('a')], service);
+    const { result, raw } = await call(app, auth, 'habits_share_list', {
+      fields: ['shareId', 'status'],
+    });
+    expect(result?.isError).toBeUndefined();
+    expect(result?.content[0]?.text).toBe(
+      'shareId\tstatus\na\tactive\nb\trevoked\nc\tstale-key\nd\tstale-key\ne\terror',
+    );
+    expect(result?.content[1]?.text).toContain('b: Access to this share was removed');
+    expect(result?.content[1]?.text).toContain('c: The share key is outdated');
+    expect(result?.content[1]?.text).not.toContain('e:');
+    expect(raw).not.toContain(SECRET_TOKEN);
+  });
+
   it('isolates a failing share using the real service and the injected fetch', async () => {
     const fetchImpl = vi.fn<typeof fetch>(() =>
       Promise.reject(new Error(`network down ${SECRET_TOKEN}`)),
@@ -292,5 +317,26 @@ describe('habits_share_get_entries', () => {
     const { app, auth } = await setup([entry('a')], service, [SCOPE_MANAGE]);
     const { raw } = await call(app, auth, 'habits_share_get_entries', { habit: 'a' });
     expect(raw).toContain('Missing scope: habits-share:read');
+  });
+});
+
+describe('habits_share_get_entries failures', () => {
+  it.each([
+    ['access-revoked', 'revoked', 'remove_share'],
+    ['stale-key', 'stale-key', 'share the habit with you again'],
+    ['reader-expired', 'stale-key', 'share the habit with you again'],
+  ] as const)('maps %s to status %s with advice', async (reason, status, advice) => {
+    const { service } = fakeOverview({
+      getEntries: () => {
+        throw new ShareAccessError(reason, 403);
+      },
+    });
+    const { app, auth } = await setup([entry('a')], service);
+    const { result, raw } = await call(app, auth, 'habits_share_get_entries', { habit: 'a' });
+    expect(result?.isError).toBe(true);
+    expect(result?.content[0]?.text).toContain(`status: ${status}.`);
+    expect(result?.content[0]?.text).toContain(advice);
+    expect(raw).not.toContain(SECRET_TOKEN);
+    expect(raw).not.toContain(SECRET_KEY);
   });
 });
