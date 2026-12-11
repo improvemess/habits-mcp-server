@@ -1,3 +1,9 @@
+## [1.4.0](https://github.com/improvemess/habits-mcp-server/compare/v1.3.0...v1.4.0) (2026-12-11)
+
+### Features
+
+* add the fragment-safe web page to add shares ([#20](https://github.com/improvemess/habits-mcp-server/issues/20)) ([226a6c9](https://github.com/improvemess/habits-mcp-server/commit/226a6c94cfcb177ad13b8fc03f6a358873df7f7e))
+
 ## [1.3.0](https://github.com/improvemess/habits-mcp-server/compare/v1.2.0...v1.3.0) (2026-12-11)
 
 ### Features
