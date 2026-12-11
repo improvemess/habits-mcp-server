@@ -227,4 +227,77 @@ describe('IdentityService', () => {
     await service.signIn(blob, SERVER);
     expect(fns['signInOrFail']).toHaveBeenCalledTimes(2);
   });
+
+  describe('deregisterAll', () => {
+    function withFriends(extra: Partial<Record<string, unknown>> = {}): ReturnType<typeof setup> {
+      return setup({
+        listFriendshipsOrFail: vi.fn(() =>
+          Promise.resolve([
+            { friendshipId: 'fr-1', state: 'active' },
+            { friendshipId: 'fr-2', state: 'active' },
+            { friendshipId: 'fr-3', state: 'ended' },
+          ]),
+        ),
+        removeFriendshipOrFail: vi.fn(() => Promise.resolve()),
+        listFriendRequestsOrFail: vi.fn(() =>
+          Promise.resolve([
+            { requestId: 'rq-1', state: 'pending' },
+            { requestId: 'rq-2', state: 'accepted' },
+          ]),
+        ),
+        declineFriendRequestOrFail: vi.fn(() => Promise.resolve()),
+        ...extra,
+      });
+    }
+
+    it('ends active friendships, declines pending requests and removes the device key', async () => {
+      const { service, blob, fns } = withFriends();
+      await service.ensureIdentity(blob, SERVER);
+      const report = await service.deregisterAll(blob);
+      expect(report).toEqual({
+        servers: [
+          {
+            serverHost: 'habits.example.com',
+            friendshipsRemoved: 2,
+            friendshipsFailed: 0,
+            requestsDeclined: 1,
+            identityRemoved: true,
+          },
+        ],
+      });
+      expect(fns['removeFriendshipOrFail']).toHaveBeenCalledTimes(2);
+      expect(fns['declineFriendRequestOrFail']).toHaveBeenCalledWith(SERVER, 'it_session', 'rq-1');
+      expect(fns['deleteIdentityOrFail']).toHaveBeenCalledWith(SERVER, 'it_session', 'id-1');
+    });
+
+    it('reports partial failures and never throws', async () => {
+      const { service, blob } = withFriends({
+        removeFriendshipOrFail: vi
+          .fn()
+          .mockRejectedValueOnce(new Error('boom SECRET'))
+          .mockResolvedValue(undefined),
+        deleteIdentityOrFail: vi.fn(() => Promise.reject(new Error('nope'))),
+      });
+      await service.ensureIdentity(blob, SERVER);
+      const report = await service.deregisterAll(blob);
+      expect(report.servers[0]).toMatchObject({
+        friendshipsRemoved: 1,
+        friendshipsFailed: 1,
+        identityRemoved: false,
+      });
+      expect(JSON.stringify(report)).not.toContain('SECRET');
+    });
+
+    it('survives a server that cannot be signed in to, and does nothing without identities', async () => {
+      const { service, blob, fns } = withFriends();
+      expect(await service.deregisterAll(blob)).toEqual({ servers: [] });
+      expect(fns['signInOrFail']).not.toHaveBeenCalled();
+      await service.ensureIdentity(blob, SERVER);
+      service.forgetSessions(blob.blobId);
+      fns['signInOrFail']?.mockRejectedValue(new Error('down'));
+      const report = await service.deregisterAll(blob);
+      expect(report.servers[0]).toMatchObject({ identityRemoved: false, friendshipsRemoved: 0 });
+      expect(fns['deleteIdentityOrFail']).not.toHaveBeenCalled();
+    });
+  });
 });

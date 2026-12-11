@@ -142,19 +142,19 @@ Implemented in `src/inbox/inbox-service.ts` (`InboxService`), called at the star
 
 ## Implications
 
-| Topic                             | Implication                                                                                                                                                                                   |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| End-to-end encryption             | Unchanged. habits-server stays blind; the grant is sealed to the identity's public key.                                                                                                       |
-| Operator trust                    | Unchanged: the operator can read habits while a request is processed. At rest, the identity key is protected by `blobKey`.                                                                    |
-| Metadata                          | habits-server learns who is friends with whom and who received which share. Invites reveal less. Document this in the privacy statement.                                                      |
-| Key swap at first contact         | A malicious habits-server could present a wrong public key. Mitigations: fingerprint in the link, pinning in the app, manual fingerprint comparison.                                          |
-| Lost connect code                 | The identity key is lost with the vault. Friendships and pending grants on habits-server are orphaned and expire there; the user connects again with a new link. Shares must be shared again. |
-| Retention cleanup                 | Deleting an unused vault also deletes the identity. The cleanup has no `blobKey` and cannot deregister the key; habits-server must expire unused device keys on its own.                      |
-| Data deletion by the user         | The user can deregister the key and remove friendships first (they hold `blobKey`), then delete the vault. `delete_all_shares` and the web page must do this.                                 |
-| Several clients, one connect code | One vault means one identity. All clients see the same shares and friends.                                                                                                                    |
-| Secret rotation                   | Rotating `JWT_SECRET` only invalidates tokens. The connect code derives the vault key, so identity and friendships survive.                                                                   |
-| Other habits-servers              | Every habits-server a sharer uses needs its own registered identity. The SSRF guard and limits apply to every call.                                                                           |
-| Abuse                             | Friend codes are single-use and expiring, and the user confirms friend requests in the app. Rate limits apply on this side too.                                                               |
+| Topic                             | Implication                                                                                                                                                                                           |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| End-to-end encryption             | Unchanged. habits-server stays blind; the grant is sealed to the identity's public key.                                                                                                               |
+| Operator trust                    | Unchanged: the operator can read habits while a request is processed. At rest, the identity key is protected by `blobKey`.                                                                            |
+| Metadata                          | habits-server learns who is friends with whom and who received which share. Invites reveal less. Document this in the privacy statement.                                                              |
+| Key swap at first contact         | A malicious habits-server could present a wrong public key. Mitigations: fingerprint in the link, pinning in the app, manual fingerprint comparison.                                                  |
+| Lost connect code                 | The identity key is lost with the vault. Friendships and pending grants on habits-server are orphaned and expire there; the user connects again with a new link. Shares must be shared again.         |
+| Retention cleanup                 | Deleting an unused vault also deletes the identity. The cleanup has no `blobKey` and cannot deregister the key; habits-server must expire unused device keys on its own.                              |
+| Data deletion by the user         | The user can deregister the key and remove friendships first (they hold `blobKey`), then delete the vault. `delete_all_shares` and the web page do this (best effort, partial failures are reported). |
+| Several clients, one connect code | One vault means one identity. All clients see the same shares and friends.                                                                                                                            |
+| Secret rotation                   | Rotating `JWT_SECRET` only invalidates tokens. The connect code derives the vault key, so identity and friendships survive.                                                                           |
+| Other habits-servers              | Every habits-server a sharer uses needs its own registered identity. The SSRF guard and limits apply to every call.                                                                                   |
+| Abuse                             | Friend codes are single-use and expiring, and the user confirms friend requests in the app. Rate limits apply on this side too.                                                                       |
 
 ## Invite links
 

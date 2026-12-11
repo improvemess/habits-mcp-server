@@ -7,6 +7,7 @@ import {
   type ShareSyncService,
 } from '@improvemess/lib-habits-share';
 import { createApp } from '../app.js';
+import { bearer } from '../__tests__/auth.js';
 import { generateConnectCode, parseConnectCode } from '../connect-code/connect-code.js';
 import { toQrPath } from '../friends/qr.js';
 import { MemoryVaultStore } from '../vault/memory-vault-store.js';
@@ -430,6 +431,95 @@ describe('friends API', () => {
       .set('Cookie', s.cookie)
       .expect(200);
     expect((overview.body as { identities: unknown[] }).identities).toEqual([]);
+  });
+});
+
+describe('data deletion deregisters first', () => {
+  it('ends friendships and removes the device key before the vault goes, on the web page', async () => {
+    const events: string[] = [];
+    const ctx = setup({
+      deleteIdentityOrFail: vi.fn(() => {
+        events.push('identity');
+        return Promise.resolve();
+      }),
+    });
+    const s = await login(ctx.app);
+    await createLink(ctx, s);
+    const blob = deriveFromConnectCode(parseConnectCode(s.code) ?? new Uint8Array());
+    const del = ctx.store.delete.bind(ctx.store);
+    vi.spyOn(ctx.store, 'delete').mockImplementation((id) => {
+      events.push('vault');
+      return del(id);
+    });
+    const res = await request(ctx.app)
+      .delete('/shares/api/blob')
+      .set('Cookie', s.cookie)
+      .set('X-CSRF-Token', s.csrf)
+      .send({ confirm: true })
+      .expect(200);
+    const body = res.body as { deleted: boolean; notes: string[] };
+    expect(body.deleted).toBe(true);
+    expect(body.notes).toEqual([
+      'On habits.example.com: 1 friendship(s) ended and the device key removed.',
+    ]);
+    expect(ctx.fns['removeFriendshipOrFail']).toHaveBeenCalledWith(SERVER, 'it_session', 'fr-1');
+    expect(events).toEqual(['identity', 'vault']);
+    expect(await ctx.store.get(blob.blobId)).toBeUndefined();
+  });
+
+  it('still deletes the vault and says what is left when habits-server refuses', async () => {
+    const ctx = setup({
+      deleteIdentityOrFail: vi.fn(() => Promise.reject(new Error('refused'))),
+    });
+    const s = await login(ctx.app);
+    await createLink(ctx, s);
+    const res = await request(ctx.app)
+      .delete('/shares/api/blob')
+      .set('Cookie', s.cookie)
+      .set('X-CSRF-Token', s.csrf)
+      .send({ confirm: true })
+      .expect(200);
+    expect((res.body as { notes: string[] }).notes[0]).toContain(
+      'the device key could not be removed',
+    );
+    const blob = deriveFromConnectCode(parseConnectCode(s.code) ?? new Uint8Array());
+    expect(await ctx.store.get(blob.blobId)).toBeUndefined();
+  });
+
+  it('tells the delete_all_shares tool result what happened on habits-server', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    await createLink(ctx, s);
+    const blob = deriveFromConnectCode(parseConnectCode(s.code) ?? new Uint8Array());
+    const res = await request(ctx.app)
+      .post('/mcp')
+      .set('Accept', 'application/json, text/event-stream')
+      .set('Authorization', await bearer(blob))
+      .send({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'delete_all_shares', arguments: { confirm: true } },
+      })
+      .expect(200);
+    expect(res.text).toContain('All your shares were deleted from this server.');
+    expect(res.text).toContain(
+      'On habits.example.com: 1 friendship(s) ended and the device key removed.',
+    );
+    expect(await ctx.store.get(blob.blobId)).toBeUndefined();
+  });
+
+  it('answers without notes when nothing was registered', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    const res = await request(ctx.app)
+      .delete('/shares/api/blob')
+      .set('Cookie', s.cookie)
+      .set('X-CSRF-Token', s.csrf)
+      .send({ confirm: true })
+      .expect(200);
+    expect(res.body).toEqual({ deleted: true });
+    expect(ctx.fns['signInOrFail']).not.toHaveBeenCalled();
   });
 });
 

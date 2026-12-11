@@ -25,6 +25,7 @@ import {
   stringField,
 } from './web-common.js';
 import { endSession, readSession, startSession } from './session.js';
+import { describeDeregistration } from '../identity/describe-deregistration.js';
 import type { FriendService } from '../friends/friend-service.js';
 import { registerFriendRoutes } from './friend-routes.js';
 import { renderFriendPage } from './friend-page.js';
@@ -229,9 +230,10 @@ export function createSharesRouter(
       return;
     }
     try {
-      await shares.deleteAll(session.blob);
+      const report = await shares.deleteAll(session.blob);
       endSession(res, secureCookies);
-      res.json({ deleted: true });
+      const notes = describeDeregistration(report);
+      res.json({ deleted: true, ...(notes.length > 0 ? { notes } : {}) });
     } catch (error) {
       sendError(res, error);
     }

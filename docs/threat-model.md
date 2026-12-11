@@ -105,9 +105,17 @@ Controls the response to every request the instance makes for a share.
   asserts that none of them appears in console or access-log output.
 - Data minimisation: users can delete their whole vault themselves (`delete_all_shares` tool with
   `confirm: true`, or the "Delete all my data" section on `/shares/add`, which needs the session,
-  the CSRF token and an explicit confirmation). Vaults not used for `BLOB_RETENTION_DAYS` (default
+  the CSRF token and an explicit confirmation). If this server was connected as a friend, both
+  first end the friendships, decline pending requests and remove the device key on every
+  habits-server (the user still holds `blobKey`, which the cleanup does not); this is best effort,
+  the vault is deleted either way and the response lists what could not be removed, which then
+  expires on habits-server on its own. Vaults not used for `BLOB_RETENTION_DAYS` (default
   365, 0 disables) are deleted automatically at startup and every `CLEANUP_INTERVAL_HOURS` (default
-  24). Listing shares, reading habits and adding or removing shares count as use.
+  24). Listing shares, reading habits and adding or removing shares count as use. The cleanup has
+  no `blobKey`, so it deletes the vault and with it the identity key without telling habits-server;
+  the orphaned identity and its friendships expire there after habits-server's own retention for
+  unused device keys (12 months, `IDENTITY_RETENTION_DAYS`). The default `BLOB_RETENTION_DAYS=365`
+  matches it on purpose, so a vault is not deleted long before its identity would expire.
 
 ### Stolen blob file
 
