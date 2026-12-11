@@ -14,7 +14,9 @@ import { redactSecrets, toShareConfig } from '../../habits/overview.js';
 import { SCOPE_READ } from '../../oauth/scopes.js';
 import { openShares, VaultDecryptError, type VaultLimits } from '../../vault/seal.js';
 import type { VaultStore } from '../../vault/vault-store.js';
+import type { InboxService } from '../../inbox/inbox-service.js';
 import { requireMcpBlob, requireMcpScope } from '../auth-context.js';
+import { inboxNotice } from './inbox-notice.js';
 
 const DEFAULT_LIST_FIELDS: (keyof HabitListItem)[] = [
   'shareId',
@@ -89,7 +91,12 @@ async function loadShares(vaultStore: VaultStore, limits?: VaultLimits): Promise
 
 export function registerReadTools(
   server: McpServer,
-  deps: { vaultStore: VaultStore; habitOverview: HabitOverviewService; limits?: VaultLimits },
+  deps: {
+    vaultStore: VaultStore;
+    habitOverview: HabitOverviewService;
+    inbox: InboxService;
+    limits?: VaultLimits;
+  },
 ): void {
   server.registerTool(
     'habits_share_list',
@@ -100,6 +107,7 @@ export function registerReadTools(
     },
     async ({ fields }) => {
       requireMcpScope(SCOPE_READ);
+      const notice = await inboxNotice(deps.inbox, requireMcpBlob());
       const loaded = await loadShares(deps.vaultStore, deps.limits);
       if ('failure' in loaded) {
         return loaded.failure;
@@ -118,11 +126,12 @@ export function registerReadTools(
         };
       });
       const table = text(toTsv(safe, fields ?? DEFAULT_LIST_FIELDS));
-      if (advice.size === 0) {
+      const extra = [...(notice === undefined ? [] : [notice]), ...advice];
+      if (extra.length === 0) {
         return table;
       }
       return {
-        content: [...table.content, { type: 'text' as const, text: [...advice].join('\n') }],
+        content: [...table.content, { type: 'text' as const, text: extra.join('\n') }],
       };
     },
   );
@@ -143,6 +152,7 @@ export function registerReadTools(
     },
     async ({ habit, since, fields }) => {
       requireMcpScope(SCOPE_READ);
+      const notice = await inboxNotice(deps.inbox, requireMcpBlob());
       const loaded = await loadShares(deps.vaultStore, deps.limits);
       if ('failure' in loaded) {
         return loaded.failure;
@@ -185,6 +195,7 @@ export function registerReadTools(
         content: [
           { type: 'text' as const, text: summary },
           { type: 'text' as const, text: toTsv(result.entries, fields ?? DEFAULT_ENTRY_FIELDS) },
+          ...(notice === undefined ? [] : [{ type: 'text' as const, text: notice }]),
         ],
       };
     },

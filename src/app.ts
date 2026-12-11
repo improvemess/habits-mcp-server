@@ -20,6 +20,7 @@ import { ShareManagementService } from './shares/share-management.js';
 import { FileVaultStore } from './vault/file-vault-store.js';
 import type { VaultStore } from './vault/vault-store.js';
 import { IdentityService } from './identity/identity-service.js';
+import { InboxService } from './inbox/inbox-service.js';
 import { FriendService } from './friends/friend-service.js';
 import { createSharesRouter } from './web/shares-router.js';
 
@@ -79,6 +80,13 @@ export function createApp(options: AppOptions = {}): express.Application {
     publicBaseUrl: config.publicBaseUrl,
     limits,
   });
+  const inbox = new InboxService({
+    vaultStore,
+    syncService,
+    identities,
+    limits,
+    throttleMs: config.inboxThrottleSeconds * 1000,
+  });
   const habitOverview =
     options.habitOverview ?? createHabitOverview(createSafeFetch(shareHostOptions));
   const baseUrl = config.publicBaseUrl;
@@ -121,7 +129,7 @@ export function createApp(options: AppOptions = {}): express.Application {
     '/mcp',
     express.json({ limit: '1mb' }),
     createMcpRouter({
-      deps: { vaultStore, shares, habitOverview, limits },
+      deps: { vaultStore, shares, habitOverview, inbox, limits },
       registerTools: options.registerTools ?? defaultRegisterTools,
       verifier: provider,
       resourceUrl,

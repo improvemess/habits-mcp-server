@@ -162,6 +162,7 @@ Copy `.env.example` to `.env`.
 | `ADD_SHARE_MAX_PER_HOUR` | no       | `add_share` attempts per vault and hour (default `10`)                             |
 | `BLOB_RETENTION_DAYS`    | no       | Delete vaults unused this many days (default `365`, `0` disables)                  |
 | `CLEANUP_INTERVAL_HOURS` | no       | Hours between cleanup runs (default `24`)                                          |
+| `INBOX_THROTTLE_SECONDS` | no       | Minimum seconds between two inbox runs per vault (default `60`)                    |
 | `DEFAULT_HABITS_SERVER`  | no       | habits-server pre-filled on `/friend` (default `https://habits.improvemess.com`)   |
 
 The Docker image sets `DATA_DIR=/data` and declares it a volume; see [Deployment](docs/deployment.md).

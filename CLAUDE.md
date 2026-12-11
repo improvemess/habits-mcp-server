@@ -82,6 +82,11 @@ empty = any public host) is parsed into `config.allowedShareHosts`. See
   Session = JWE cookie (`session` token purpose, 15 min, blobId + blobKey + csrf), CSRF = JSON-only +
   `X-CSRF-Token` double submit. Reuses `applyPageSecurity`/`layout` from the consent page; the
   only page with a script. API errors map the typed `ShareManagementService` errors to statuses.
+- Link-less sharing: `IdentityService` (`src/identity/`) registers and signs in the vault's device
+  identity per habits-server; `FriendService` (`src/friends/`) and the `/friend` page
+  (`src/web/friend-*.ts`, API under `/shares/api/friend/*`) issue friends links and confirm
+  requests; `InboxService` (`src/inbox/`) applies grants at the start of read tools (throttled).
+  See `docs/mcp-as-friend.md`.
 - Tests get a bearer for any vault identity with `bearer(identity?, scopes?)` from
   `src/__tests__/auth.ts`, or run the whole flow with `completeFlow(app)` from
   `src/__tests__/oauth-flow.ts`. Create a fresh `createApp()` per test (rate-limit counters).

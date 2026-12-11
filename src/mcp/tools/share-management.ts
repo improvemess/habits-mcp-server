@@ -17,6 +17,7 @@ import {
 } from '../../shares/share-management.js';
 import { VaultDecryptError, VaultLimitError } from '../../vault/seal.js';
 import { requireMcpBlob, requireMcpScope } from '../auth-context.js';
+import { inboxNotice } from './inbox-notice.js';
 import type { ToolDeps } from './index.js';
 
 interface ToolResult {
@@ -167,8 +168,11 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
     () =>
       guarded(async () => {
         requireReadOrManage();
-        const shares = await deps.shares.listShares(requireMcpBlob());
-        return shares.length === 0 ? 'No shares yet.' : JSON.stringify(shares);
+        const blob = requireMcpBlob();
+        const notice = await inboxNotice(deps.inbox, blob);
+        const shares = await deps.shares.listShares(blob);
+        const list = shares.length === 0 ? 'No shares yet.' : JSON.stringify(shares);
+        return notice === undefined ? list : `${notice}\n${list}`;
       }),
   );
 }
