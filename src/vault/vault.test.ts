@@ -107,7 +107,14 @@ function fullDoc(): VaultDocument {
     ...emptyVault(),
     identities: [identity],
     friends: [
-      { friendId: 'f1', serverBaseUrl: 'https://h.example', fingerprint: 'fp', addedAt: 'x' },
+      {
+        friendId: 'f1',
+        serverBaseUrl: 'https://h.example',
+        fingerprint: 'fp',
+        x25519PublicKey: 'a'.repeat(43),
+        ed25519PublicKey: 'b'.repeat(43),
+        addedAt: 'x',
+      },
     ],
     shares: [{ ...entry(1), source: 'grant', keyId: 'key-1', revision: 3 }],
   };
@@ -227,6 +234,8 @@ describe('vault document v2', () => {
       friendId: `f${i}`,
       serverBaseUrl: 'https://h.example',
       fingerprint: 'fp',
+      x25519PublicKey: 'a',
+      ed25519PublicKey: 'b',
       addedAt: 'x',
     }));
     expect(() => sealVault({ ...emptyVault(), friends }, key, id, { maxFriends: 2 })).toThrow(
@@ -244,7 +253,9 @@ describe('vault document v2', () => {
       friends: Array.from({ length: 100 }, (_, i) => ({
         friendId: `friend-${i}`,
         serverBaseUrl: 'https://habits.improvemess.com',
-        fingerprint: 'f'.repeat(64),
+        fingerprint: 'f'.repeat(60),
+        x25519PublicKey: 'a'.repeat(43),
+        ed25519PublicKey: 'b'.repeat(43),
         addedAt: '2026-01-01T00:00:00.000Z',
         label: 'l'.repeat(40),
       })),

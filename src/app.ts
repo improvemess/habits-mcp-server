@@ -19,6 +19,8 @@ import { createSafeFetch, type SafeShareOptions } from './security/safe-fetch.js
 import { ShareManagementService } from './shares/share-management.js';
 import { FileVaultStore } from './vault/file-vault-store.js';
 import type { VaultStore } from './vault/vault-store.js';
+import { IdentityService } from './identity/identity-service.js';
+import { FriendService } from './friends/friend-service.js';
 import { createSharesRouter } from './web/shares-router.js';
 
 export interface AppOptions {
@@ -54,14 +56,28 @@ export function createApp(options: AppOptions = {}): express.Application {
     maxShares: config.maxSharesPerBlob,
     maxBytes: config.maxBlobBytes,
   };
+  const syncService =
+    options.syncService ?? ShareSyncService.createInstance(createSafeFetch(shareHostOptions));
   const shares = new ShareManagementService({
     vaultStore,
     limits,
     addShareLimiter:
       options.addShareLimiter ?? new AddShareRateLimiter({ max: config.addShareMaxPerHour }),
-    syncService:
-      options.syncService ?? ShareSyncService.createInstance(createSafeFetch(shareHostOptions)),
+    syncService,
     hostOptions: shareHostOptions,
+  });
+  const identities = new IdentityService({
+    vaultStore,
+    syncService,
+    hostOptions: shareHostOptions,
+    limits,
+  });
+  const friends = new FriendService({
+    vaultStore,
+    syncService,
+    identities,
+    publicBaseUrl: config.publicBaseUrl,
+    limits,
   });
   const habitOverview =
     options.habitOverview ?? createHabitOverview(createSafeFetch(shareHostOptions));
@@ -83,7 +99,12 @@ export function createApp(options: AppOptions = {}): express.Application {
 
   // Consent submit + privacy page must precede the SDK router (which owns /authorize).
   app.use(createConsentRouter(provider));
-  app.use(createSharesRouter(shares, baseUrl.protocol === 'https:'));
+  app.use(
+    createSharesRouter(shares, baseUrl.protocol === 'https:', {
+      service: friends,
+      defaultServer: config.defaultHabitsServer,
+    }),
+  );
   app.use(
     mcpAuthRouter({
       provider,

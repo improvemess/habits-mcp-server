@@ -1,0 +1,443 @@
+import { describe, expect, it, vi } from 'vitest';
+import request from 'supertest';
+import {
+  FriendApiError,
+  parseFriendLink,
+  ShareIdentityService,
+  type ShareSyncService,
+} from '@improvemess/lib-habits-share';
+import { createApp } from '../app.js';
+import { generateConnectCode, parseConnectCode } from '../connect-code/connect-code.js';
+import { toQrPath } from '../friends/qr.js';
+import { MemoryVaultStore } from '../vault/memory-vault-store.js';
+import { openVault } from '../vault/seal.js';
+import { deriveFromConnectCode } from '../vault/derive.js';
+
+const SERVER = 'https://habits.example.com';
+const lib = ShareIdentityService.createInstance();
+const peer = lib.generateIdentity();
+const peerFp = lib.fingerprintOf(peer);
+const peerKeys = {
+  identityId: 'peer-1',
+  x25519PublicKey: peer.x25519.publicKey.toString('base64url'),
+  ed25519PublicKey: peer.ed25519.publicKey.toString('base64url'),
+  // A lying server claim: must be ignored.
+  fingerprint: '9'.repeat(60),
+  displayName: 'Alice',
+};
+
+type Fn = ReturnType<typeof vi.fn>;
+
+function setup(over: Record<string, unknown> = {}): {
+  app: ReturnType<typeof createApp>;
+  store: MemoryVaultStore;
+  fns: Record<string, Fn>;
+} {
+  const store = new MemoryVaultStore();
+  const fns: Record<string, Fn> = {
+    registerIdentityOrFail: vi.fn(() => Promise.resolve({ identityId: 'me-1' })),
+    signInOrFail: vi.fn(() =>
+      Promise.resolve({
+        sessionToken: 'it_session',
+        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      }),
+    ),
+    deleteIdentityOrFail: vi.fn(() => Promise.resolve()),
+    createFriendCodeOrFail: vi.fn(() => {
+      // The code response names the fingerprint of the key that was registered.
+      const registration = fns['registerIdentityOrFail']?.mock.calls[0]?.[1] as {
+        x25519PublicKey: string;
+        ed25519PublicKey: string;
+      };
+      return Promise.resolve({
+        codeId: 'c1',
+        code: 'Zq3v1mT0cX8yWb2nA5rK4g',
+        url: `${SERVER}/friend/Zq3v1mT0cX8yWb2nA5rK4g`,
+        fingerprint: lib.computeFingerprintOrFail(
+          registration.x25519PublicKey,
+          registration.ed25519PublicKey,
+        ),
+        expiresAt: '2027-01-01T00:00:00.000Z',
+      });
+    }),
+    listFriendRequestsOrFail: vi.fn(() =>
+      Promise.resolve([
+        {
+          requestId: 'req-1',
+          direction: 'incoming',
+          state: 'pending',
+          peer: peerKeys,
+          createdAt: 'x',
+          expiresAt: '2027-01-01T00:00:00.000Z',
+        },
+        {
+          requestId: 'req-old',
+          direction: 'incoming',
+          state: 'declined',
+          peer: peerKeys,
+          createdAt: 'x',
+          expiresAt: 'y',
+        },
+      ]),
+    ),
+    listFriendshipsOrFail: vi.fn(() =>
+      Promise.resolve([
+        {
+          friendshipId: 'fr-1',
+          state: 'active',
+          endedReason: undefined,
+          peer: { personId: 'p', displayName: 'Alice', fingerprint: peerFp },
+          createdAt: 'x',
+          endedAt: undefined,
+        },
+        {
+          friendshipId: 'fr-ended',
+          state: 'ended',
+          endedReason: 'removed',
+          peer: { personId: 'p', displayName: 'Bob', fingerprint: peerFp },
+          createdAt: 'x',
+          endedAt: 'x',
+        },
+      ]),
+    ),
+    acceptFriendRequestOrFail: vi.fn(() =>
+      Promise.resolve({ friendshipId: 'fr-1', peer: peerKeys }),
+    ),
+    declineFriendRequestOrFail: vi.fn(() => Promise.resolve()),
+    removeFriendshipOrFail: vi.fn(() => Promise.resolve()),
+    ...(over as Record<string, Fn>),
+  };
+  const app = createApp({
+    vaultStore: store,
+    syncService: fns as unknown as ShareSyncService,
+    shareHostOptions: { resolver: () => Promise.resolve(['93.184.216.34']) },
+  });
+  return { app, store, fns };
+}
+
+interface Login {
+  cookie: string;
+  csrf: string;
+  code: string;
+}
+
+async function login(app: ReturnType<typeof createApp>): Promise<Login> {
+  const code = generateConnectCode();
+  const res = await request(app).post('/shares/api/login').send({ code }).expect(200);
+  const setCookie = (res.headers['set-cookie'] as unknown as string[])[0] ?? '';
+  return { cookie: setCookie.split(';')[0] ?? '', csrf: (res.body as { csrf: string }).csrf, code };
+}
+
+function post(
+  app: ReturnType<typeof createApp>,
+  s: Login,
+  path: string,
+  body: object,
+): request.Test {
+  return request(app)
+    .post(`/shares/api/friend/${path}`)
+    .set('Cookie', s.cookie)
+    .set('X-CSRF-Token', s.csrf)
+    .send(body);
+}
+
+function createLink(ctx: ReturnType<typeof setup>, s: Login, server = SERVER): request.Test {
+  return post(ctx.app, s, 'link', { serverBaseUrl: server });
+}
+
+async function vaultOf(store: MemoryVaultStore, s: Login): Promise<ReturnType<typeof openVault>> {
+  const blob = deriveFromConnectCode(parseConnectCode(s.code) ?? new Uint8Array());
+  return openVault((await store.get(blob.blobId)) ?? new Uint8Array(), blob.blobKey, blob.blobId);
+}
+
+describe('GET /friend', () => {
+  it('serves a hardened, script-light page with the default server', async () => {
+    const { app } = setup();
+    const res = await request(app).get('/friend').expect(200);
+    expect(res.headers['content-security-policy']).toMatch(/script-src 'nonce-/);
+    expect(res.headers['content-security-policy']).toMatch(/default-src 'none'/);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
+    expect(res.text).toContain('value="https://habits.improvemess.com"');
+    expect(res.text).not.toMatch(/<script[^>]+src=/);
+    expect(res.text).not.toContain('innerHTML');
+    expect(res.text).toContain('operator');
+  });
+});
+
+describe('friends API', () => {
+  it('requires a session and, for changes, the CSRF token', async () => {
+    const { app } = setup();
+    await request(app).get('/shares/api/friend/overview').expect(401);
+    await request(app).post('/shares/api/friend/link').send({ serverBaseUrl: SERVER }).expect(401);
+    const s = await login(app);
+    await request(app)
+      .post('/shares/api/friend/link')
+      .set('Cookie', s.cookie)
+      .send({ serverBaseUrl: SERVER })
+      .expect(403);
+    await request(app)
+      .post('/shares/api/friend/link')
+      .set('Cookie', s.cookie)
+      .set('X-CSRF-Token', s.csrf)
+      .type('form')
+      .send('serverBaseUrl=x')
+      .expect(415);
+  });
+
+  it('creates a secret-free friends link whose fingerprint matches the stored key, plus a QR code', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    const res = await createLink(ctx, s);
+    expect(res.status).toBe(201);
+    const body = res.body as {
+      link: string;
+      fingerprint: string;
+      expiresAt: string;
+      qr: { size: number; path: string };
+    };
+    // The test instance runs on http; a real one is https, which the parser requires.
+    const parsed = parseFriendLink(body.link.replace('http://', 'https://'));
+    expect(parsed.serverBaseUrl).toBe(SERVER);
+    expect(parsed.code).toBe('Zq3v1mT0cX8yWb2nA5rK4g');
+    expect(new URL(body.link).origin).toBe('http://localhost:3000');
+    expect(new URL(body.link).pathname).toBe('/friend');
+    expect(new URL(body.link).search).toBe('');
+
+    const doc = await vaultOf(ctx.store, s);
+    const identity = doc.identities[0];
+    expect(identity?.fingerprint).toBe(parsed.fingerprint);
+    expect(
+      lib.computeFingerprint(identity?.x25519PublicKey ?? '', identity?.ed25519PublicKey ?? ''),
+    ).toBe(parsed.fingerprint);
+    expect(body.fingerprint.replace(/ /g, '')).toBe(parsed.fingerprint);
+
+    // No secret anywhere in the response.
+    expect(res.text).not.toContain(identity?.x25519PrivateKey);
+    expect(res.text).not.toContain(identity?.ed25519PrivateKey);
+    expect(res.text).not.toContain(s.code);
+    expect(body.qr.size).toBeGreaterThanOrEqual(21);
+    expect(body.qr.path).toMatch(/^M\d+ \d+h1v1h-1z/);
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('registers only once and reuses the identity for further links', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    await createLink(ctx, s);
+    await createLink(ctx, s);
+    expect(ctx.fns['registerIdentityOrFail']).toHaveBeenCalledTimes(1);
+    expect(ctx.fns['createFriendCodeOrFail']).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses a link when the server claims another fingerprint for the identity', async () => {
+    const lying = setup({
+      createFriendCodeOrFail: vi.fn(() =>
+        Promise.resolve({
+          codeId: 'c',
+          code: 'Zq3v1mT0cX8yWb2nA5rK4g',
+          url: 'u',
+          fingerprint: '8'.repeat(60),
+          expiresAt: 'x',
+        }),
+      ),
+    });
+    const s2 = await login(lying.app);
+    const res = await post(lying.app, s2, 'link', { serverBaseUrl: SERVER });
+    expect(res.status).toBe(502);
+    expect(res.text).not.toContain('REPLACED');
+  });
+
+  it('rejects invalid, unsafe and missing servers and maps server rejections', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    await post(ctx.app, s, 'link', { serverBaseUrl: 'ftp://x' }).expect(400);
+    await post(ctx.app, s, 'link', {}).expect(400);
+    const unsafe = await post(ctx.app, s, 'link', { serverBaseUrl: 'http://127.0.0.1:9' });
+    expect(unsafe.status).toBe(400);
+    expect((unsafe.body as { error: string }).error).toBe('unsafe_host');
+    expect(ctx.fns['registerIdentityOrFail']).not.toHaveBeenCalled();
+
+    const rejected = setup({
+      registerIdentityOrFail: vi.fn(() =>
+        Promise.reject(new FriendApiError('identity_limit_reached', 409)),
+      ),
+    });
+    const s2 = await login(rejected.app);
+    const res = await post(rejected.app, s2, 'link', { serverBaseUrl: SERVER });
+    expect(res.status).toBe(502);
+    expect((res.body as { error: string }).error).toBe('identity_identity_limit');
+  });
+
+  it('lists pending requests with a locally recomputed fingerprint and the active friends', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    await createLink(ctx, s);
+    const res = await request(ctx.app)
+      .get('/shares/api/friend/overview')
+      .set('Cookie', s.cookie)
+      .expect(200);
+    const body = res.body as {
+      identities: unknown[];
+      requests: { requestId: string; fingerprint: string; displayName: string }[];
+      friends: { friendshipId: string; pinned: boolean }[];
+      unavailable: string[];
+    };
+    expect(body.identities).toHaveLength(1);
+    expect(body.requests).toHaveLength(1);
+    expect(body.requests[0]?.fingerprint).toBe(lib.formatFingerprint(peerFp));
+    expect(res.text).not.toContain('9999999999');
+    expect(body.friends).toEqual([
+      expect.objectContaining({ friendshipId: 'fr-1', pinned: false }),
+    ]);
+    expect(body.unavailable).toEqual([]);
+  });
+
+  it('keeps going when one server is unreachable', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    await createLink(ctx, s);
+    ctx.fns['listFriendRequestsOrFail']?.mockRejectedValueOnce(new Error('down SECRET'));
+    const res = await request(ctx.app)
+      .get('/shares/api/friend/overview')
+      .set('Cookie', s.cookie)
+      .expect(200);
+    expect((res.body as { unavailable: string[] }).unavailable).toEqual(['habits.example.com']);
+    expect(res.text).not.toContain('SECRET');
+  });
+
+  it('accepts a request only with the matching fingerprint and pins the keys in the vault', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    await createLink(ctx, s);
+    const wrong = await post(ctx.app, s, 'accept', {
+      serverBaseUrl: SERVER,
+      requestId: 'req-1',
+      fingerprint: '1'.repeat(60),
+    });
+    expect(wrong.status).toBe(409);
+    expect(ctx.fns['acceptFriendRequestOrFail']).not.toHaveBeenCalled();
+
+    const ok = await post(ctx.app, s, 'accept', {
+      serverBaseUrl: SERVER,
+      requestId: 'req-1',
+      fingerprint: lib.formatFingerprint(peerFp),
+    });
+    expect(ok.status).toBe(200);
+    expect(ctx.fns['acceptFriendRequestOrFail']).toHaveBeenCalledWith(
+      SERVER,
+      'it_session',
+      'req-1',
+    );
+    const doc = await vaultOf(ctx.store, s);
+    expect(doc.friends).toEqual([
+      expect.objectContaining({
+        friendId: 'fr-1',
+        serverBaseUrl: SERVER,
+        fingerprint: peerFp,
+        x25519PublicKey: peerKeys.x25519PublicKey,
+        ed25519PublicKey: peerKeys.ed25519PublicKey,
+        label: 'Alice',
+      }),
+    ]);
+    const overview = await request(ctx.app)
+      .get('/shares/api/friend/overview')
+      .set('Cookie', s.cookie);
+    expect((overview.body as { friends: { pinned: boolean }[] }).friends[0]?.pinned).toBe(true);
+  });
+
+  it('answers unknown and closed requests', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    await createLink(ctx, s);
+    const body = { serverBaseUrl: SERVER, fingerprint: peerFp };
+    expect((await post(ctx.app, s, 'accept', { ...body, requestId: 'nope' })).status).toBe(404);
+    expect((await post(ctx.app, s, 'accept', { ...body, requestId: 'req-old' })).status).toBe(410);
+    expect((await post(ctx.app, s, 'accept', { serverBaseUrl: SERVER })).status).toBe(400);
+  });
+
+  it('reports a failed pin after accepting without leaking details', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    await createLink(ctx, s);
+    vi.spyOn(ctx.store, 'put').mockRejectedValueOnce(new Error('disk SECRET'));
+    const res = await post(ctx.app, s, 'accept', {
+      serverBaseUrl: SERVER,
+      requestId: 'req-1',
+      fingerprint: peerFp,
+    });
+    expect(res.status).toBe(500);
+    expect((res.body as { error: string }).error).toBe('persist_failed');
+    expect(res.text).not.toContain('SECRET');
+  });
+
+  it('declines a request', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    await createLink(ctx, s);
+    await post(ctx.app, s, 'decline', { serverBaseUrl: SERVER, requestId: 'req-1' }).expect(200);
+    expect(ctx.fns['declineFriendRequestOrFail']).toHaveBeenCalledWith(
+      SERVER,
+      'it_session',
+      'req-1',
+    );
+    ctx.fns['declineFriendRequestOrFail']?.mockRejectedValueOnce(
+      new FriendApiError('friend_request_not_pending', 409),
+    );
+    await post(ctx.app, s, 'decline', { serverBaseUrl: SERVER, requestId: 'req-1' }).expect(410);
+  });
+
+  it('removes a friend on the server and drops the pin, even if the server forgot it', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    await createLink(ctx, s);
+    await post(ctx.app, s, 'accept', {
+      serverBaseUrl: SERVER,
+      requestId: 'req-1',
+      fingerprint: peerFp,
+    }).expect(200);
+    await post(ctx.app, s, 'remove', { serverBaseUrl: SERVER, friendshipId: 'fr-1' }).expect(200);
+    expect(ctx.fns['removeFriendshipOrFail']).toHaveBeenCalledWith(SERVER, 'it_session', 'fr-1');
+    expect((await vaultOf(ctx.store, s)).friends).toEqual([]);
+
+    await post(ctx.app, s, 'accept', {
+      serverBaseUrl: SERVER,
+      requestId: 'req-1',
+      fingerprint: peerFp,
+    }).expect(200);
+    ctx.fns['removeFriendshipOrFail']?.mockRejectedValueOnce(
+      new FriendApiError('friendship_not_found', 404),
+    );
+    await post(ctx.app, s, 'remove', { serverBaseUrl: SERVER, friendshipId: 'fr-1' }).expect(200);
+    expect((await vaultOf(ctx.store, s)).friends).toEqual([]);
+
+    ctx.fns['removeFriendshipOrFail']?.mockRejectedValueOnce(
+      new FriendApiError('rate_limited', 429),
+    );
+    expect(
+      (await post(ctx.app, s, 'remove', { serverBaseUrl: SERVER, friendshipId: 'fr-1' })).status,
+    ).toBe(502);
+  });
+
+  it('answers with no identity for the actions of a vault that never registered', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    const res = await post(ctx.app, s, 'decline', { serverBaseUrl: SERVER, requestId: 'r' });
+    expect(res.status).toBe(404);
+    expect((res.body as { error: string }).error).toBe('no_identity');
+    const overview = await request(ctx.app)
+      .get('/shares/api/friend/overview')
+      .set('Cookie', s.cookie)
+      .expect(200);
+    expect((overview.body as { identities: unknown[] }).identities).toEqual([]);
+  });
+});
+
+describe('toQrPath', () => {
+  it('draws a square code with finder patterns in the corners', () => {
+    const qr = toQrPath('https://example.com/friend#s=x');
+    expect(qr.size).toBeGreaterThanOrEqual(21);
+    expect(qr.path).toContain('M0 0h1v1h-1z');
+    expect(qr.path).toContain(`M${qr.size - 1} 0h1v1h-1z`);
+  });
+});

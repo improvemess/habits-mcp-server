@@ -24,11 +24,19 @@ export interface IdentityEntry {
   createdAt: string;
 }
 
-/** A pinned peer for which this server is the receiving side. */
+/**
+ * A pinned friend (a person who shares habits with this server's identity). The root keys are
+ * pinned when the user confirms the friend request after comparing fingerprints; later device
+ * lists of that friend are verified against them.
+ */
 interface FriendEntry {
+  /** The friendship id on habits-server. */
   friendId: string;
   serverBaseUrl: string;
+  /** Canonical 60-digit fingerprint of the pinned root keys. */
   fingerprint: string;
+  x25519PublicKey: string;
+  ed25519PublicKey: string;
   addedAt: string;
   label?: string;
 }
@@ -68,6 +76,8 @@ function isFriendEntry(value: unknown): value is FriendEntry {
     typeof value['friendId'] === 'string' &&
     typeof value['serverBaseUrl'] === 'string' &&
     typeof value['fingerprint'] === 'string' &&
+    typeof value['x25519PublicKey'] === 'string' &&
+    typeof value['ed25519PublicKey'] === 'string' &&
     typeof value['addedAt'] === 'string' &&
     (value['label'] === undefined || typeof value['label'] === 'string')
   );
