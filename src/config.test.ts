@@ -20,4 +20,11 @@ describe('config', () => {
     const { config } = await import('./config.js');
     expect(config.port).toBe(4321);
   });
+
+  it('parses ALLOWED_SHARE_HOSTS', async () => {
+    vi.stubEnv('ALLOWED_SHARE_HOSTS', 'a.example, *.b.example');
+    vi.resetModules();
+    const { config } = await import('./config.js');
+    expect(config.allowedShareHosts).toEqual(['a.example', '*.b.example']);
+  });
 });
