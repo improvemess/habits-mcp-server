@@ -22,18 +22,30 @@ function escapeHtml(text: string): string {
  * action may also target the client's redirect origin, because browsers apply `form-action` to the
  * redirect that follows the consent POST.
  */
-function applyPageSecurity(res: Response, formActionOrigin?: string): string {
+export function applyPageSecurity(
+  res: Response,
+  formActionOrigin?: string,
+  options: { scripts?: boolean } = {},
+): string {
   const nonce = randomBytes(16).toString('base64');
+  const scripts = options.scripts === true;
   helmet.contentSecurityPolicy({
     useDefaults: false,
     directives: {
       defaultSrc: ["'none'"],
       styleSrc: [`'nonce-${nonce}'`],
-      formAction: formActionOrigin === undefined ? ["'self'"] : ["'self'", formActionOrigin],
+      ...(scripts ? { scriptSrc: [`'nonce-${nonce}'`], connectSrc: ["'self'"] } : {}),
+      formAction:
+        formActionOrigin === undefined
+          ? scripts
+            ? ["'none'"]
+            : ["'self'"]
+          : ["'self'", formActionOrigin],
       baseUri: ["'none'"],
       frameAncestors: ["'none'"],
     },
   })(res.req, res, () => undefined);
+  res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -64,7 +76,7 @@ export function newCsrfNonce(): string {
   return randomBytes(24).toString('base64url');
 }
 
-function layout(nonce: string, title: string, body: string): string {
+export function layout(nonce: string, title: string, body: string, script?: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -80,10 +92,17 @@ code.code{display:block;font-size:1.3rem;padding:.6rem;background:#f1f1f1;border
 .warn{background:#fff4d6;padding:.6rem;border-radius:4px}
 input[type=text]{width:100%;box-sizing:border-box;padding:.5rem;font:inherit}
 button{padding:.5rem 1rem;font:inherit;margin-top:.5rem}
+input[type=password]{width:100%;box-sizing:border-box;padding:.5rem;font:inherit}
+ul.shares{padding:0;list-style:none}
+ul.shares li{display:flex;justify-content:space-between;align-items:center;gap:1rem;border-bottom:1px solid #ddd;padding:.4rem 0}
+[hidden]{display:none!important}
+.status{min-height:1.5rem}
+:focus-visible{outline:3px solid #1a5fb4;outline-offset:2px}
 </style>
 </head>
 <body>
 ${body}
+${script === undefined ? '' : `<script nonce="${nonce}">\n${script}\n</script>`}
 </body>
 </html>`;
 }
@@ -94,7 +113,9 @@ can read your shared habits in plain text &ndash; and so can the operator of thi
 Improvemess Habits sync server cannot: it only ever sees ciphertext.</p>
 <p><strong>What is stored.</strong> Only an encrypted list of your shares, under an id derived from
 your connect code. The connect code itself, the key and your habits are not stored; the key lives
-only inside your access tokens. <a href="/docs/privacy">More details</a>.</p>`;
+only inside your access tokens. <a href="/docs/privacy">More details</a>.</p>
+<p>You can also add shares without the chat on the <a href="/shares/add">add-share page</a>, so
+the key never passes through a conversation.</p>`;
 
 export interface ConsentView {
   clientName: string | undefined;

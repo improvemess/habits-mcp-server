@@ -16,17 +16,17 @@ A user connects Claude.ai (or any MCP client) to one public instance via OAuth a
   while a request is processed, using
   [`@improvemess/lib-habits-share`](https://github.com/improvemess/lib-habits-share). The operator
   of an instance can therefore read your habits during a request; `habits-server` cannot.
-- There is **no user database.** A random 128-bit *connect code* (shown once) is turned via HKDF
+- There is **no user database.** A random 128-bit _connect code_ (shown once) is turned via HKDF
   into a `blobId` and a `blobKey`. The server stores only the `blobId` and the ciphertext of the
   user's share list; the `blobKey` lives only inside the user's OAuth tokens.
 
 ## Tools
 
-| Tool           | Scope                                 | Purpose                                                  |
-| -------------- | ------------------------------------- | -------------------------------------------------------- |
-| `add_share`    | `habits-share:manage`                 | Redeem an invite link and add the share to your list     |
-| `remove_share` | `habits-share:manage`                 | Remove a share by share id or exact label                |
-| `list_shares`  | `habits-share:read` or `...:manage`   | List share id, label, habits-server host and date added  |
+| Tool           | Scope                               | Purpose                                                 |
+| -------------- | ----------------------------------- | ------------------------------------------------------- |
+| `add_share`    | `habits-share:manage`               | Redeem an invite link and add the share to your list    |
+| `remove_share` | `habits-share:manage`               | Remove a share by share id or exact label               |
+| `list_shares`  | `habits-share:read` or `...:manage` | List share id, label, habits-server host and date added |
 
 `add_share` order: parse the link, check the host (SSRF guard), decrypt your share list, check the
 share cap, redeem the invite, write the list. A wrong connect code therefore never burns an
@@ -63,8 +63,8 @@ only):
 1. An MCP client discovers `/.well-known/oauth-protected-resource/mcp` and
    `/.well-known/oauth-authorization-server`, and registers itself at `/register` (Dynamic Client
    Registration).
-2. It sends the user to `/authorize`. The consent page lets the user *create a new connect code*
-   (shown once, with a required "I stored it" confirmation) or *enter an existing one*. The code is
+2. It sends the user to `/authorize`. The consent page lets the user _create a new connect code_
+   (shown once, with a required "I stored it" confirmation) or _enter an existing one_. The code is
    never stored, logged or put into a URL; it is turned via HKDF into `blobId` + `blobKey`.
 3. The client exchanges the authorization code at `/token` and later refreshes tokens
    (`refresh_token` grant; every exchange issues a new pair).
@@ -88,6 +88,32 @@ Design notes:
   `/authorize/consent`, `/token` and `/register` are rate limited. Access logs omit query strings.
 - A wrong or malformed connect code always yields the same generic error; the vault is not
   consulted, so the page never reveals whether a vault exists.
+
+## Web page to add shares
+
+`<PUBLIC_BASE_URL>/shares/add` adds an invite link without passing its key through a chat (the
+key sits in the invite's `#k=` fragment, which browsers never send to a server).
+
+- **Deep link** (for the Habits app): `<PUBLIC_BASE_URL>/shares/add#<invite-url>`, where
+  `<invite-url>` is the complete invite link including its own `#k=...&v=1`. A percent-encoded
+  form and `#invite=<url-encoded invite url>` are also accepted. An inline script (CSP nonce)
+  reads the fragment, removes it at once with `history.replaceState`, and keeps it only in a
+  JavaScript variable (never in storage or the DOM) until the user is signed in.
+- **Sign in** with the connect code. The server derives the vault and sets a 15 minute session: an
+  encrypted JWE (own HKDF key) with `blobId` and `blobKey` in an `HttpOnly`, `SameSite=Strict`
+  cookie (`Secure` over https, path `/shares`). Wrong or malformed codes give the identical
+  generic error; the vault is not consulted.
+- **CSRF.** `SameSite=Strict` cookie, JSON-only bodies (no CORS headers are sent, so cross-site
+  pages cannot send them) and a double-submit `X-CSRF-Token` header that must equal the nonce
+  inside the session.
+- **Headers.** CSP with nonce and no `unsafe-inline` (`default-src 'none'`, `connect-src 'self'`,
+  `frame-ancestors 'none'`), `Referrer-Policy: no-referrer`, `Cache-Control: no-store`,
+  `X-Frame-Options: DENY`. Login (10 per 15 minutes) and write requests (30) are rate limited.
+- **API** (`/shares/api/*`): `POST login`, `POST logout`, `GET session`, `GET shares`,
+  `POST shares` (`inviteUrl`, `displayName?`), `DELETE shares/:shareId`. Errors: duplicate 409,
+  consumed or expired invite 410 (ask the sharer for a new one), unsafe host or invalid invite
+  400, share limit 422, saved-after-redeem failure 500 (the invite is used up, ask for a new one).
+  The list shows label, server host and date, never keys or tokens.
 
 ## Configuration
 
