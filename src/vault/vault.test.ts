@@ -93,9 +93,12 @@ describe('seal/open', () => {
 
 const identity: IdentityEntry = {
   serverBaseUrl: 'https://h.example',
-  keyId: 'key-1',
-  publicKey: 'pub',
-  privateKey: 'priv',
+  identityId: 'id-1',
+  fingerprint: '1'.repeat(60),
+  x25519PublicKey: 'a'.repeat(43),
+  ed25519PublicKey: 'b'.repeat(43),
+  x25519PrivateKey: 'c'.repeat(43),
+  ed25519PrivateKey: 'd'.repeat(43),
   createdAt: '2026-01-01T00:00:00Z',
 };
 
@@ -234,11 +237,9 @@ describe('vault document v2', () => {
   it('fits the default caps for a realistic maximal vault within 128 KiB', () => {
     const doc: VaultDocument = {
       ...emptyVault(),
-      identities: Array.from({ length: 10 }, (_, i) => ({
+      identities: Array.from({ length: 10 }, () => ({
         ...identity,
-        keyId: `k${i}`,
-        publicKey: 'p'.repeat(43),
-        privateKey: 'q'.repeat(43),
+        identityId: `i${'x'.repeat(35)}`,
       })),
       friends: Array.from({ length: 100 }, (_, i) => ({
         friendId: `friend-${i}`,
@@ -267,7 +268,7 @@ describe('vault document v2', () => {
         i % 2 === 0
           ? updateVault(store, id, key, (cur) => ({
               ...cur,
-              identities: [...cur.identities, { ...identity, keyId: `k${i}` }],
+              identities: [...cur.identities, { ...identity, identityId: `k${i}` }],
             }))
           : updateShares(store, id, key, (cur) => [...cur, entry(i)]),
       ),
