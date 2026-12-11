@@ -1,3 +1,11 @@
+## [1.2.0](https://github.com/improvemess/habits-mcp-server/compare/v1.1.0...v1.2.0) (2026-12-11)
+
+* drop references to the archived habits-share-server ([#17](https://github.com/improvemess/habits-mcp-server/issues/17)) ([79ff9e5](https://github.com/improvemess/habits-mcp-server/commit/79ff9e591212e00f8f7a9f0bbe296ebfaed79735))
+
+### Features
+
+* add OAuth 2.1 authorization and the consent page ([#16](https://github.com/improvemess/habits-mcp-server/issues/16)) ([2fc149e](https://github.com/improvemess/habits-mcp-server/commit/2fc149e375c9692597ba8b25c33f3f414800a561)), closes [#4](https://github.com/improvemess/habits-mcp-server/issues/4) [#5](https://github.com/improvemess/habits-mcp-server/issues/5)
+
 ## [1.1.0](https://github.com/improvemess/habits-mcp-server/compare/v1.0.0...v1.1.0) (2026-12-11)
 
 ### Features
