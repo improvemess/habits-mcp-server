@@ -12,8 +12,8 @@ key (`#k=…`). The web page `/shares/add` keeps the key out of logs and referre
 path is easy to miss: pasting the link into the chat sends the key to the LLM provider, and one
 invite shares exactly one habit.
 
-The project *Friends: link-less sharing* lets a user share a habit by picking a friend; the app
-seals the share key to the friend's public key and uploads it as a *grant*. If this server takes
+The project _Friends: link-less sharing_ lets a user share a habit by picking a friend; the app
+seals the share key to the friend's public key and uploads it as a _grant_. If this server takes
 part as a friend, the user connects it **once** and afterwards shares habits to "Claude" like to
 any other friend. No link per habit, no key in a chat.
 
@@ -23,7 +23,7 @@ any other friend. No link per habit, no key in a chat.
   key is never sent to it in the clear.
 - Revoking access and rotating the share key stay real security features. A friend that was
   excluded and not given the new key cannot read any new data. This server is no exception.
-- This server remains a *recipient*, exactly like a friend's phone: it holds the key and decrypts
+- This server remains a _recipient_, exactly like a friend's phone: it holds the key and decrypts
   while a request is processed (see the trust model in the [user guide](user-guide.md)). The new
   path does not widen that; it only changes how the key arrives.
 
@@ -99,25 +99,26 @@ The inbox can only be processed while a request carries the user's `blobKey`. Th
   must show it as status `revoked` with the advice to remove the share, instead of a generic
   error.
 - After a rotation the old key is stale. A fresh grant (or a fresh invite for the same share)
-  must **replace** the entry's key and token. Today a second invite for the same share is rejected
-  as a duplicate, and it is consumed in the process. That changes to *update on redeem*.
+  must **replace** the entry's key and token. A second invite for the same share
+  _updates on redeem_ (implemented in `ShareManagementService.addShare`) instead of being rejected as a
+  duplicate and consumed.
 - A stale key without a new grant shows as status `stale-key` ("ask the sharer to share again").
 
 ## Implications
 
-| Topic | Implication |
-| --- | --- |
-| End-to-end encryption | Unchanged. habits-server stays blind; the grant is sealed to the identity's public key. |
-| Operator trust | Unchanged: the operator can read habits while a request is processed. At rest, the identity key is protected by `blobKey`. |
-| Metadata | habits-server learns who is friends with whom and who received which share. Invites reveal less. Document this in the privacy statement. |
-| Key swap at first contact | A malicious habits-server could present a wrong public key. Mitigations: fingerprint in the link, pinning in the app, manual fingerprint comparison. |
-| Lost connect code | The identity key is lost with the vault. Friendships and pending grants on habits-server are orphaned and expire there; the user connects again with a new link. Shares must be shared again. |
-| Retention cleanup | Deleting an unused vault also deletes the identity. The cleanup has no `blobKey` and cannot deregister the key; habits-server must expire unused device keys on its own. |
-| Data deletion by the user | The user can deregister the key and remove friendships first (they hold `blobKey`), then delete the vault. `delete_all_shares` and the web page must do this. |
-| Several clients, one connect code | One vault means one identity. All clients see the same shares and friends. |
-| Secret rotation | Rotating `JWT_SECRET` only invalidates tokens. The connect code derives the vault key, so identity and friendships survive. |
-| Other habits-servers | Every habits-server a sharer uses needs its own registered identity. The SSRF guard and limits apply to every call. |
-| Abuse | Friend codes are single-use and expiring, and the user confirms friend requests in the app. Rate limits apply on this side too. |
+| Topic                             | Implication                                                                                                                                                                                   |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| End-to-end encryption             | Unchanged. habits-server stays blind; the grant is sealed to the identity's public key.                                                                                                       |
+| Operator trust                    | Unchanged: the operator can read habits while a request is processed. At rest, the identity key is protected by `blobKey`.                                                                    |
+| Metadata                          | habits-server learns who is friends with whom and who received which share. Invites reveal less. Document this in the privacy statement.                                                      |
+| Key swap at first contact         | A malicious habits-server could present a wrong public key. Mitigations: fingerprint in the link, pinning in the app, manual fingerprint comparison.                                          |
+| Lost connect code                 | The identity key is lost with the vault. Friendships and pending grants on habits-server are orphaned and expire there; the user connects again with a new link. Shares must be shared again. |
+| Retention cleanup                 | Deleting an unused vault also deletes the identity. The cleanup has no `blobKey` and cannot deregister the key; habits-server must expire unused device keys on its own.                      |
+| Data deletion by the user         | The user can deregister the key and remove friendships first (they hold `blobKey`), then delete the vault. `delete_all_shares` and the web page must do this.                                 |
+| Several clients, one connect code | One vault means one identity. All clients see the same shares and friends.                                                                                                                    |
+| Secret rotation                   | Rotating `JWT_SECRET` only invalidates tokens. The connect code derives the vault key, so identity and friendships survive.                                                                   |
+| Other habits-servers              | Every habits-server a sharer uses needs its own registered identity. The SSRF guard and limits apply to every call.                                                                           |
+| Abuse                             | Friend codes are single-use and expiring, and the user confirms friend requests in the app. Rate limits apply on this side too.                                                               |
 
 ## Invite links
 
@@ -131,7 +132,7 @@ The inbox can only be processed while a request carries the user's `blobKey`. Th
 
 ## Work breakdown
 
-The work is tracked as issues in this repository and in the *Friends: link-less sharing* project;
+The work is tracked as issues in this repository and in the _Friends: link-less sharing_ project;
 this document is the shared reference. Server and library pieces come from the project (identity
 registration, friends, inbox, revocation, `ShareIdentityService`, `FriendGrantService`, inbox
 calls in `ShareSyncService`).

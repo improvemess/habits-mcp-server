@@ -26,19 +26,19 @@ export interface ShareSummary {
   addedAt: string;
 }
 
+/** Whether redeeming an invite created a new entry or refreshed the existing one for that share. */
+export type AddShareOutcome = 'added' | 'updated';
+
+export interface AddShareResult {
+  share: ShareSummary;
+  outcome: AddShareOutcome;
+}
+
 /** The invite link is malformed, unknown to its server or its share has ended. */
 export class InvalidInviteError extends Error {
   constructor(public readonly reason: string) {
     super(`The invite link is not valid (${reason}).`);
     this.name = 'InvalidInviteError';
-  }
-}
-
-/** A share with this id is already in the list. */
-export class DuplicateShareError extends Error {
-  constructor() {
-    super('This share has already been added.');
-    this.name = 'DuplicateShareError';
   }
 }
 
@@ -155,13 +155,19 @@ export class ShareManagementService {
    * Order matters because redeeming is irreversible: parse, rate limit, SSRF check, open the blob and check
    * the cap, then redeem, then write. Throws AddShareRateLimitError, InvalidInviteError, UnsafeShareHostError,
    * VaultDecryptError (wrong blob key), ShareLimitError, VaultLimitError (before redeeming), InviteConsumedError, InviteExpiredError,
-   * ShareServerError, DuplicateShareError or PersistFailedAfterRedeemError.
+   * ShareServerError or PersistFailedAfterRedeemError.
+   *
+   * A share id that is already in the vault is UPDATED (key, reader token, server URL, addedAt; the label
+   * stays unless a new display name is given), which is how a key rotation reaches the user. This is safe:
+   * only someone holding a fresh invite from the sharer can get here, and it only touches their own vault.
+   * The share id is only known after redeeming, so the pre-redeem cap check stays conservative; an update
+   * itself never counts against the cap.
    */
   public async addShare(
     blob: VaultBlob,
     inviteUrl: string,
     displayName?: string,
-  ): Promise<ShareSummary> {
+  ): Promise<AddShareResult> {
     let invite;
     try {
       invite = parseInviteUrl(inviteUrl);
@@ -208,8 +214,8 @@ export class ShareManagementService {
       addedAt: (this.options.now?.() ?? new Date()).toISOString(),
       ...(displayName === undefined || displayName === '' ? {} : { label: displayName }),
     };
-    await this.persist(blob, entry);
-    return summarize(entry);
+    const { stored, outcome } = await this.persist(blob, entry);
+    return { share: summarize(stored), outcome };
   }
 
   /** Removes a share by exact share id or, failing that, exact label. */
@@ -288,8 +294,13 @@ export class ShareManagementService {
     }
   }
 
-  private async persist(blob: VaultBlob, entry: ShareEntry): Promise<void> {
+  private async persist(
+    blob: VaultBlob,
+    entry: ShareEntry,
+  ): Promise<{ stored: ShareEntry; outcome: AddShareOutcome }> {
     const maxShares = this.options.limits?.maxShares ?? DEFAULT_MAX_SHARES;
+    let outcome: AddShareOutcome | undefined;
+    let stored = entry;
     for (let attempt = 1; attempt <= PERSIST_ATTEMPTS; attempt++) {
       try {
         await updateShares(
@@ -298,23 +309,30 @@ export class ShareManagementService {
           blob.blobKey,
           (shares) => {
             const existing = shares.find((s) => s.shareId === entry.shareId);
-            if (existing !== undefined) {
-              // Our own write of an earlier attempt that reported failure is not a duplicate.
-              if (existing.readerToken === entry.readerToken) {
-                return shares;
+            if (existing === undefined) {
+              if (shares.length >= maxShares) {
+                throw new ShareLimitError(maxShares);
               }
-              throw new DuplicateShareError();
+              outcome = 'added';
+              stored = entry;
+              return [...shares, entry];
             }
-            if (shares.length >= maxShares) {
-              throw new ShareLimitError(maxShares);
+            // The label stays unless the user gave a new one.
+            const label = entry.label ?? existing.label;
+            stored = { ...entry, ...(label === undefined ? {} : { label }) };
+            // Our own write of an earlier attempt that reported failure: keep its outcome.
+            if (existing.readerToken === entry.readerToken && existing.key === entry.key) {
+              outcome ??= 'updated';
+              return shares;
             }
-            return [...shares, entry];
+            outcome = 'updated';
+            return shares.map((s) => (s === existing ? stored : s));
           },
           this.options.limits,
         );
-        return;
+        return { stored, outcome: outcome ?? 'updated' };
       } catch (error) {
-        if (error instanceof DuplicateShareError) {
+        if (error instanceof ShareLimitError) {
           throw error;
         }
         if (attempt === PERSIST_ATTEMPTS) {
@@ -322,5 +340,6 @@ export class ShareManagementService {
         }
       }
     }
+    throw new PersistFailedAfterRedeemError();
   }
 }

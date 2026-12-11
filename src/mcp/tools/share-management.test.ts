@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import request from 'supertest';
 import {
   InviteRedeemError,
@@ -107,18 +107,92 @@ describe('add_share', () => {
     expect(res.text).toContain('http://localhost:3000/shares/add');
   });
 
-  it('rejects a duplicate share without writing', async () => {
+  async function stored(
+    store: MemoryVaultStore,
+    id: ReturnType<typeof newVaultIdentity>,
+  ): Promise<ShareEntry[]> {
+    return openShares((await store.get(id.blobId)) ?? new Uint8Array(), id.blobKey, id.blobId);
+  }
+
+  it('updates key, token and date after a rotation and keeps the label', async () => {
+    const { app, store, redeem } = setup();
+    const id = newVaultIdentity();
+    const auth = await bearer(id);
+    await call(app, auth, 'add_share', { inviteUrl: INVITE, displayName: 'Anna' });
+    redeem.mockResolvedValue({ shareId: 'share-1', readerToken: 'rotated-token' });
+    const out = await call(app, auth, 'add_share', {
+      inviteUrl: INVITE.replace('CODE123', 'OTHER').replace(SECRET_KEY, 'ROTATEDKEYROTATEDKEY'),
+    });
+    expect(out.isError).toBe(false);
+    expect(out.text).toContain('Share updated with the new key.');
+    expect(out.text).toContain('Anna');
+    expect(out.text).not.toContain('ROTATEDKEY');
+    const entries = await stored(store, id);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      key: 'ROTATEDKEYROTATEDKEY',
+      readerToken: 'rotated-token',
+      label: 'Anna',
+    });
+  });
+
+  it('replaces the label when an update gives a new display name', async () => {
+    const { app, store, redeem } = setup();
+    const id = newVaultIdentity();
+    const auth = await bearer(id);
+    await call(app, auth, 'add_share', { inviteUrl: INVITE, displayName: 'Anna' });
+    redeem.mockResolvedValue({ shareId: 'share-1', readerToken: 'again' });
+    await call(app, auth, 'add_share', { inviteUrl: INVITE, displayName: 'Anna B' });
+    expect((await stored(store, id))[0]?.label).toBe('Anna B');
+  });
+
+  it('does not count an update against the share cap', async () => {
     const { app, store, redeem } = setup();
     const id = newVaultIdentity();
     const auth = await bearer(id);
     await call(app, auth, 'add_share', { inviteUrl: INVITE });
-    redeem.mockResolvedValue({ shareId: 'share-1', readerToken: 'another-token' });
+    // Other shares fill the list to the cap while the invite is being redeemed.
+    (redeem as Mock<() => Promise<unknown>>).mockImplementation(() =>
+      updateShares(store, id.blobId, id.blobKey, (shares) => [
+        ...shares,
+        ...Array.from({ length: 49 }, (_, i) => entry(`s${i}`)),
+      ]).then(() => ({ shareId: 'share-1', readerToken: 'rotated-token' })),
+    );
+    const out = await call(app, auth, 'add_share', { inviteUrl: INVITE });
+    expect(out.isError).toBe(false);
+    expect(out.text).toContain('Share updated');
+    const entries = await stored(store, id);
+    expect(entries).toHaveLength(50);
+    expect(entries.find((e) => e.shareId === 'share-1')?.readerToken).toBe('rotated-token');
+  });
+
+  it('keeps a concurrent add when an update is written', async () => {
+    const { app, store, redeem } = setup();
+    const id = newVaultIdentity();
+    const auth = await bearer(id);
+    await call(app, auth, 'add_share', { inviteUrl: INVITE });
+    (redeem as Mock<() => Promise<unknown>>).mockImplementation(() =>
+      updateShares(store, id.blobId, id.blobKey, (shares) => [...shares, entry('other')]).then(
+        () => ({ shareId: 'share-1', readerToken: 'rotated-token' }),
+      ),
+    );
+    await call(app, auth, 'add_share', { inviteUrl: INVITE });
+    const entries = await stored(store, id);
+    expect(entries.map((e) => e.shareId).sort()).toEqual(['other', 'share-1']);
+    expect(entries.find((e) => e.shareId === 'share-1')?.readerToken).toBe('rotated-token');
+  });
+
+  it('keeps the old entry and says the invite is used up when an update cannot be saved', async () => {
+    const { app, store, redeem } = setup();
+    const id = newVaultIdentity();
+    const auth = await bearer(id);
+    await call(app, auth, 'add_share', { inviteUrl: INVITE });
     const before = await store.get(id.blobId);
-    const out = await call(app, auth, 'add_share', {
-      inviteUrl: INVITE.replace('CODE123', 'OTHER'),
-    });
+    vi.spyOn(store, 'put').mockRejectedValue(new Error('disk full'));
+    redeem.mockResolvedValue({ shareId: 'share-1', readerToken: 'rotated-token' });
+    const out = await call(app, auth, 'add_share', { inviteUrl: INVITE });
     expect(out.isError).toBe(true);
-    expect(out.text).toContain('already been added');
+    expect(out.text).toContain('now used up');
     expect(await store.get(id.blobId)).toEqual(before);
   });
 

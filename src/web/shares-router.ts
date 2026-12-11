@@ -4,7 +4,6 @@ import { rateLimit } from 'express-rate-limit';
 import { parseConnectCode } from '../connect-code/connect-code.js';
 import { GENERIC_CODE_ERROR } from '../oauth/consent-page.js';
 import {
-  DuplicateShareError,
   InvalidInviteError,
   InviteConsumedError,
   InviteExpiredError,
@@ -41,9 +40,6 @@ function mapError(error: unknown): ApiError {
       error: 'rate_limited',
       message: 'Too many attempts to add shares. Try again later.',
     };
-  }
-  if (error instanceof DuplicateShareError) {
-    return { status: 409, error: 'duplicate', message: 'This share has already been added.' };
   }
   if (error instanceof InviteConsumedError) {
     return {
@@ -248,12 +244,12 @@ export function createSharesRouter(shares: ShareManagementService, secureCookies
       return;
     }
     try {
-      const added = await shares.addShare(
+      const result = await shares.addShare(
         session.blob,
         inviteUrl,
         displayName === '' ? undefined : displayName,
       );
-      res.status(201).json({ share: added });
+      res.status(result.outcome === 'added' ? 201 : 200).json(result);
     } catch (error) {
       sendError(res, error);
     }

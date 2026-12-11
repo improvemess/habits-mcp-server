@@ -264,6 +264,7 @@ describe('add, list and remove', () => {
         serverHost: 'habits.example.com',
         addedAt: expect.any(String) as string,
       },
+      outcome: 'added',
     });
     const list = await request(app).get('/shares/api/shares').set('Cookie', s.cookie).expect(200);
     const text = JSON.stringify(list.body);
@@ -303,16 +304,28 @@ describe('add, list and remove', () => {
     });
   });
 
-  it('maps a duplicate with a different token to 409', async () => {
+  it('updates an existing share with a new key and token, keeping the label', async () => {
     const redeem = vi
       .fn()
       .mockResolvedValueOnce({ shareId: 's', readerToken: 'one' })
       .mockResolvedValueOnce({ shareId: 's', readerToken: 'two' });
-    const { app } = setup(redeem);
+    const { app, store } = setup(redeem);
     const s = await login(app);
-    await add(app, s).expect(201);
-    const res = await add(app, s).expect(409);
-    expect((res.body as { error: string }).error).toBe('duplicate');
+    await add(app, s, { inviteUrl: INVITE, displayName: 'Anna' }).expect(201);
+    const res = await add(app, s, {
+      inviteUrl: INVITE.replace('CODE123', 'C2').replace(SECRET_KEY, 'NEWKEYNEWKEYNEWKEY'),
+    }).expect(200);
+    const body = res.body as { outcome: string; share: { label: string } };
+    expect(body.outcome).toBe('updated');
+    expect(body.share.label).toBe('Anna');
+    const id = deriveFromConnectCode(parseConnectCode(s.code) ?? new Uint8Array());
+    let seen: { key: string; readerToken: string }[] = [];
+    await updateShares(store, id.blobId, id.blobKey, (shares) => {
+      seen = shares;
+      return shares;
+    });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ key: 'NEWKEYNEWKEYNEWKEY', readerToken: 'two' });
   });
 
   const cases: [string, unknown, number, string, RegExp?][] = [
