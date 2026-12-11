@@ -90,6 +90,11 @@ There are three ways to add a share. Prefer the first two.
    chat, its key is sent to the AI provider and may be stored in your conversation history. Use
    the web page instead whenever you can.
 
+**Key rotated or share renewed?** If your friend rotated the share key, the old one stops
+working. Redeem the new invite link for the same share the same way: the existing entry is
+**updated** with the new key (you see "Share updated with the new key."), it keeps its label unless
+you give a new name, and it does not count as an extra share.
+
 After adding, ask the assistant to list your shares, or just ask about the habit.
 
 ## Remove shares

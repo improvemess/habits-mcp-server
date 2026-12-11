@@ -150,7 +150,7 @@ const SCRIPT = String.raw`(function () {
         pendingInvite = '';
         $('display-name').value = '';
         renderPending();
-        say('Share added.', false);
+        say(r.data && r.data.outcome === 'updated' ? 'Share updated with the new key.' : 'Share added.', false);
         loadShares();
       } else {
         if (r.status === 401) { csrf = ''; show(false); }

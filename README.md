@@ -31,13 +31,17 @@ A user connects Claude.ai (or any MCP client) to one public instance via OAuth a
 
 | Tool                | Scope                               | Purpose                                                                 |
 | ------------------- | ----------------------------------- | ----------------------------------------------------------------------- |
-| `add_share`         | `habits-share:manage`               | Redeem an invite link and add the share to your list                    |
+| `add_share`         | `habits-share:manage`               | Redeem an invite link; adds the share, or updates it if already listed  |
 | `remove_share`      | `habits-share:manage`               | Remove a share by share id or exact label                               |
 | `list_shares`       | `habits-share:read` or `...:manage` | List share id, label, habits-server host and date added                 |
 | `delete_all_shares` | `habits-share:manage`               | Delete your whole share list from the server (`confirm: true` required) |
 
 `add_share` order: parse the link, check the host (SSRF guard), decrypt your share list, check the
-share cap, redeem the invite, write the list. A wrong connect code therefore never burns an
+share cap, redeem the invite, write the list. If the redeemed share is already in your list (for
+example after the sharer rotated its key), the entry is **updated** (key, reader token, server and
+date; the label is kept unless you give a new name) instead of rejected, and an update never counts
+against the share cap. This is safe because only someone holding a fresh invite from the sharer can
+do it, and only in their own list; end-to-end encryption does not change. A wrong connect code therefore never burns an
 invite. If saving fails after the redeem, the invite is used up and the sharer must create a new
 one; the error says so. Keys and reader tokens are never returned or logged. **Pasting an invite
 link into the chat sends its share key to the LLM provider**; the tool description points to the
@@ -135,9 +139,8 @@ key sits in the invite's `#k=` fragment, which browsers never send to a server).
   `frame-ancestors 'none'`), `Referrer-Policy: no-referrer`, `Cache-Control: no-store`,
   `X-Frame-Options: DENY`. Login (10 per 15 minutes) and write requests (30) are rate limited.
 - **API** (`/shares/api/*`): `POST login`, `POST logout`, `GET session`, `GET shares`,
-  `POST shares` (`inviteUrl`, `displayName?`), `DELETE shares/:shareId`, `DELETE blob` (body
-  `{"confirm": true}`; deletes the whole vault and ends the session). Errors: duplicate 409,
-  rate limited 429,
+  `POST shares` (`inviteUrl`, `displayName?`; answers `{share, outcome}` with 201 for `added`, 200 for `updated`), `DELETE shares/:shareId`, `DELETE blob` (body
+  `{"confirm": true}`; deletes the whole vault and ends the session). Errors: rate limited 429,
   consumed or expired invite 410 (ask the sharer for a new one), unsafe host or invalid invite
   400, share limit 422, saved-after-redeem failure 500 (the invite is used up, ask for a new one).
   The list shows label, server host and date, never keys or tokens.

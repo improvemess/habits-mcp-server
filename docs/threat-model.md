@@ -52,6 +52,12 @@ Wants to use the instance to attack others, the operator's network, or exhaust r
     `ADD_SHARE_MAX_PER_HOUR`, default 10, in memory. Every attempt whose link parses counts,
     successful or not, because each one costs DNS and a request to a habits-server. Counters
     reset on restart, which is acceptable because the limit only bounds abuse.
+  - **Update on redeem.** An invite for a share id already in the vault replaces that entry's key,
+    reader token, server URL and date (the label stays). This adds no new power: only someone
+    holding a fresh invite from the sharer can do it, only in their own vault, and
+    end-to-end encryption is unchanged (habits-server never sees the key). The share id is only
+    known after redeeming, so the pre-redeem cap check stays conservative; an update never counts
+    against the cap when the list is written.
   - Storage per vault is bounded by `MAX_SHARES_PER_BLOB` (default 50) and `MAX_BLOB_BYTES`
     (default 65536). Both are checked before an invite is redeemed, so hitting a cap never burns
     an invite. The number of vaults is bounded indirectly: creating one needs a write that passes

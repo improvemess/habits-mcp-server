@@ -7,7 +7,6 @@ import { AddShareRateLimitError } from '../../shares/add-share-rate-limit.js';
 import { UnsafeShareHostError } from '../../security/unsafe-share-host-error.js';
 import {
   AmbiguousShareError,
-  DuplicateShareError,
   InvalidInviteError,
   InviteConsumedError,
   InviteExpiredError,
@@ -34,7 +33,6 @@ function text(value: string, isError = false): ToolResult {
 function describeError(error: unknown): string {
   if (
     error instanceof InvalidInviteError ||
-    error instanceof DuplicateShareError ||
     error instanceof InviteConsumedError ||
     error instanceof InviteExpiredError ||
     error instanceof ShareLimitError ||
@@ -87,7 +85,7 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
         'WARNING: the invite link contains the share key. Pasting it into this chat sends the key ' +
         'to the LLM provider. The safer way is to add the share on the web page ' +
         `${addPage} (the key then never passes through the chat). ` +
-        'An invite link can be redeemed only once; if saving fails afterwards the sharer must ' +
+        'If the share is already in your list, the invite updates it with the new key (for example after the sharer rotated it). An invite link can be redeemed only once; if saving fails afterwards the sharer must ' +
         'create a new invite. Requires the habits-share:manage scope.',
       inputSchema: {
         inviteUrl: z
@@ -106,8 +104,14 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
     ({ inviteUrl, displayName }) =>
       guarded(async () => {
         requireMcpScope(SCOPE_MANAGE);
-        const share = await deps.shares.addShare(requireMcpBlob(), inviteUrl, displayName);
-        return `Share added.\n${JSON.stringify(share)}`;
+        const { share, outcome } = await deps.shares.addShare(
+          requireMcpBlob(),
+          inviteUrl,
+          displayName,
+        );
+        return outcome === 'updated'
+          ? `Share updated with the new key. The label was kept unless you gave a new name.\n${JSON.stringify(share)}`
+          : `Share added.\n${JSON.stringify(share)}`;
       }),
   );
 
