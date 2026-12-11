@@ -69,6 +69,7 @@ function entry(shareId: string, label?: string): ShareEntry {
     readerToken: 't',
     key: 'k',
     addedAt: '2026-01-01T00:00:00.000Z',
+    source: 'invite',
     ...(label === undefined ? {} : { label }),
   };
 }

@@ -4,9 +4,18 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FileVaultStore } from './file-vault-store.js';
 import { MemoryVaultStore } from './memory-vault-store.js';
-import { openShares, sealShares, VaultDecryptError, VaultLimitError } from './seal.js';
+import { createCipheriv, randomBytes } from 'node:crypto';
+import {
+  openShares,
+  openVault,
+  sealShares,
+  sealVault,
+  VaultDecryptError,
+  VaultLimitError,
+} from './seal.js';
 import type { ShareEntry } from './share-entry.js';
-import { updateShares } from './update-shares.js';
+import { emptyVault, type IdentityEntry, type VaultDocument } from './vault-document.js';
+import { updateShares, updateVault } from './update-shares.js';
 import { KeyedMutex, type VaultStore } from './vault-store.js';
 
 const key = new Uint8Array(32).fill(1);
@@ -19,6 +28,7 @@ function entry(n: number, label?: string): ShareEntry {
     readerToken: 'tok',
     key: 'k',
     addedAt: '2026-01-01T00:00:00Z',
+    source: 'invite',
     ...(label === undefined ? {} : { label }),
   };
 }
@@ -32,7 +42,7 @@ describe('seal/open', () => {
   it('uses a fresh nonce and a version prefix', () => {
     const a = sealShares([entry(1)], key, id);
     const b = sealShares([entry(1)], key, id);
-    expect(a[0]).toBe(1);
+    expect(a[0]).toBe(2);
     expect(Buffer.from(a).equals(Buffer.from(b))).toBe(false);
   });
 
@@ -69,7 +79,7 @@ describe('seal/open', () => {
   });
 
   it('enforces the size limit on seal and open', () => {
-    const big = [{ ...entry(1), label: 'x'.repeat(70_000) }];
+    const big = [{ ...entry(1), label: 'x'.repeat(140_000) }];
     expect(() => sealShares(big, key, id)).toThrow(VaultLimitError);
     const sealed = sealShares([entry(1)], key, id);
     expect(() => openShares(sealed, key, id, { maxBytes: 20 })).toThrow(VaultDecryptError);
@@ -78,6 +88,193 @@ describe('seal/open', () => {
   it('rejects well-encrypted but malformed documents', () => {
     const bad = sealShares([{ shareId: 1 } as unknown as ShareEntry], key, id);
     expect(() => openShares(bad, key, id)).toThrow(VaultDecryptError);
+  });
+});
+
+const identity: IdentityEntry = {
+  serverBaseUrl: 'https://h.example',
+  keyId: 'key-1',
+  publicKey: 'pub',
+  privateKey: 'priv',
+  createdAt: '2026-01-01T00:00:00Z',
+};
+
+function fullDoc(): VaultDocument {
+  return {
+    ...emptyVault(),
+    identities: [identity],
+    friends: [
+      { friendId: 'f1', serverBaseUrl: 'https://h.example', fingerprint: 'fp', addedAt: 'x' },
+    ],
+    shares: [{ ...entry(1), source: 'grant', keyId: 'key-1', revision: 3 }],
+  };
+}
+
+/** Seals arbitrary plaintext the way the given envelope version would. */
+function sealRaw(version: number, plaintext: unknown): Uint8Array {
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  const idBytes = Buffer.from(id);
+  cipher.setAAD(version === 1 ? idBytes : Buffer.concat([Buffer.from([version]), idBytes]));
+  const body = Buffer.concat([cipher.update(JSON.stringify(plaintext), 'utf8'), cipher.final()]);
+  return new Uint8Array(Buffer.concat([Buffer.from([version]), nonce, body, cipher.getAuthTag()]));
+}
+
+/** A v1 share: no `source`. */
+function legacyEntry(n: number, label?: string): Omit<ShareEntry, 'source'> {
+  const copy: Partial<ShareEntry> = entry(n, label);
+  delete copy.source;
+  return copy as Omit<ShareEntry, 'source'>;
+}
+
+describe('vault document v2', () => {
+  it('round-trips identities, friends and shares with source/keyId/revision', () => {
+    const doc = fullDoc();
+    expect(openVault(sealVault(doc, key, id), key, id)).toEqual(doc);
+  });
+
+  it('writes the v2 envelope', () => {
+    expect(sealVault(emptyVault(), key, id)[0]).toBe(2);
+    expect(sealShares([entry(1)], key, id)[0]).toBe(2);
+  });
+
+  it('reads a v1 vault as v2 with empty identities/friends and invite shares', () => {
+    const legacy = legacyEntry(1, 'a');
+    const doc = openVault(sealRaw(1, { shares: [legacy] }), key, id);
+    expect(doc).toEqual({ ...emptyVault(), shares: [entry(1, 'a')] });
+    expect(doc.shares[0]?.source).toBe('invite');
+  });
+
+  it('writes a v1 vault back as v2 on the next update', async () => {
+    const store = new MemoryVaultStore();
+    const legacy = legacyEntry(1);
+    await store.put(id, sealRaw(1, { shares: [legacy] }));
+    await updateShares(store, id, key, (cur) => [...cur, entry(2)]);
+    const stored = (await store.get(id)) ?? new Uint8Array();
+    expect(stored[0]).toBe(2);
+    expect(openVault(stored, key, id)).toEqual({ ...emptyVault(), shares: [entry(1), entry(2)] });
+  });
+
+  it('keeps identities and friends when only shares are updated', async () => {
+    const store = new MemoryVaultStore();
+    await store.put(id, sealVault(fullDoc(), key, id));
+    await updateShares(store, id, key, (cur) => [...cur, entry(2)]);
+    const doc = openVault((await store.get(id)) ?? new Uint8Array(), key, id);
+    expect(doc.identities).toEqual([identity]);
+    expect(doc.friends).toHaveLength(1);
+    expect(doc.shares).toHaveLength(2);
+  });
+
+  it('fails closed on unknown versions', () => {
+    const doc = fullDoc();
+    expect(() => openVault(sealRaw(2, { ...doc, version: 3 }), key, id)).toThrow(VaultDecryptError);
+    expect(() => openVault(sealRaw(2, { ...doc, version: 1 }), key, id)).toThrow(VaultDecryptError);
+    expect(() => openVault(sealRaw(2, { ...doc, version: undefined }), key, id)).toThrow(
+      VaultDecryptError,
+    );
+    expect(() => openVault(sealRaw(3, doc), key, id)).toThrow(VaultDecryptError);
+    expect(() => openVault(sealRaw(0, doc), key, id)).toThrow(VaultDecryptError);
+  });
+
+  it('rejects documents whose envelope and document version disagree', () => {
+    expect(() => openVault(sealRaw(1, fullDoc()), key, id)).toThrow(VaultDecryptError);
+    expect(() => openVault(sealRaw(2, { shares: [] }), key, id)).toThrow(VaultDecryptError);
+  });
+
+  it('rejects unknown top-level keys and malformed members instead of dropping them', () => {
+    const doc = fullDoc();
+    expect(() => openVault(sealRaw(2, { ...doc, extra: 1 }), key, id)).toThrow(VaultDecryptError);
+    expect(() => openVault(sealRaw(2, { ...doc, identities: [{}] }), key, id)).toThrow(
+      VaultDecryptError,
+    );
+    expect(() => openVault(sealRaw(2, { ...doc, friends: 'x' }), key, id)).toThrow(
+      VaultDecryptError,
+    );
+    for (const bad of [{ source: 'other' }, { keyId: 1 }, { revision: -1 }, { revision: 1.5 }]) {
+      expect(() =>
+        openVault(sealRaw(2, { ...doc, shares: [{ ...entry(1), ...bad }] }), key, id),
+      ).toThrow(VaultDecryptError);
+    }
+    expect(() => openVault(sealRaw(2, [doc]), key, id)).toThrow(VaultDecryptError);
+  });
+
+  it('detects tampering, including a swapped envelope version (AAD)', () => {
+    const sealed = sealVault(fullDoc(), key, id);
+    for (const pos of [0, 1, 13, sealed.length - 17, sealed.length - 1]) {
+      const copy = new Uint8Array(sealed);
+      copy[pos] = (copy[pos] ?? 0) ^ 1;
+      expect(() => openVault(copy, key, id)).toThrow(VaultDecryptError);
+    }
+    const downgraded = new Uint8Array(sealed);
+    downgraded[0] = 1;
+    expect(() => openVault(downgraded, key, id)).toThrow(VaultDecryptError);
+    expect(() => openVault(sealed, key, 'other')).toThrow(VaultDecryptError);
+  });
+
+  it('enforces identity and friend caps', () => {
+    const many = (n: number): IdentityEntry[] => Array.from({ length: n }, () => identity);
+    expect(() => sealVault({ ...emptyVault(), identities: many(11) }, key, id)).toThrow(
+      VaultLimitError,
+    );
+    expect(sealVault({ ...emptyVault(), identities: many(10) }, key, id).length).toBeGreaterThan(0);
+    expect(() =>
+      sealVault({ ...emptyVault(), identities: many(2) }, key, id, { maxIdentities: 1 }),
+    ).toThrow(VaultLimitError);
+    const friends = Array.from({ length: 3 }, (_, i) => ({
+      friendId: `f${i}`,
+      serverBaseUrl: 'https://h.example',
+      fingerprint: 'fp',
+      addedAt: 'x',
+    }));
+    expect(() => sealVault({ ...emptyVault(), friends }, key, id, { maxFriends: 2 })).toThrow(
+      VaultLimitError,
+    );
+  });
+
+  it('fits the default caps for a realistic maximal vault within 128 KiB', () => {
+    const doc: VaultDocument = {
+      ...emptyVault(),
+      identities: Array.from({ length: 10 }, (_, i) => ({
+        ...identity,
+        keyId: `k${i}`,
+        publicKey: 'p'.repeat(43),
+        privateKey: 'q'.repeat(43),
+      })),
+      friends: Array.from({ length: 100 }, (_, i) => ({
+        friendId: `friend-${i}`,
+        serverBaseUrl: 'https://habits.improvemess.com',
+        fingerprint: 'f'.repeat(64),
+        addedAt: '2026-01-01T00:00:00.000Z',
+        label: 'l'.repeat(40),
+      })),
+      shares: Array.from({ length: 50 }, (_, i) => ({
+        ...entry(i, 'l'.repeat(80)),
+        shareId: 's'.repeat(36),
+        readerToken: 't'.repeat(512),
+        key: 'k'.repeat(43),
+        source: 'grant' as const,
+        keyId: 'k'.repeat(36),
+        revision: 12,
+      })),
+    };
+    expect(sealVault(doc, key, id).length).toBeLessThan(128 * 1024);
+  });
+
+  it('does not lose identities under concurrent mixed updates', async () => {
+    const store = new MemoryVaultStore();
+    await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        i % 2 === 0
+          ? updateVault(store, id, key, (cur) => ({
+              ...cur,
+              identities: [...cur.identities, { ...identity, keyId: `k${i}` }],
+            }))
+          : updateShares(store, id, key, (cur) => [...cur, entry(i)]),
+      ),
+    );
+    const doc = openVault((await store.get(id)) ?? new Uint8Array(), key, id);
+    expect(doc.identities).toHaveLength(10);
+    expect(doc.shares).toHaveLength(10);
   });
 });
 

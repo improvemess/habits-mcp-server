@@ -373,6 +373,7 @@ describe('add, list and remove', () => {
         readerToken: 't',
         key: 'k',
         addedAt: '2026-01-01T00:00:00.000Z',
+        source: 'invite',
       })),
     );
     const res = await add(app, s).expect(422);

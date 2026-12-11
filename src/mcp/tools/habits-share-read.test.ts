@@ -26,6 +26,7 @@ function entry(shareId: string, label?: string): ShareEntry {
     readerToken: SECRET_TOKEN,
     key: SECRET_KEY,
     addedAt: '2026-01-01T00:00:00.000Z',
+    source: 'invite',
     ...(label === undefined ? {} : { label }),
   };
 }

@@ -79,7 +79,11 @@ The vault document is today a list of shares (`ShareEntry[]`). It becomes a vers
 - Migration: v1 documents are read as `{ version: 2, identities: [], friends: [], shares }` and
   written back as v2 on the next write. A v2 vault must not be opened by older code; the format
   version check fails closed.
-- The size cap (64 KiB today) and the cap on shares must account for the extra data.
+- The size cap is 128 KiB by default (it was 64 KiB), with caps of 50 shares, 10 identities and 100
+  friends; a test pins that the maximal default vault fits.
+- Implemented in `src/vault/` (`vault-document.ts`, `seal.ts`): the ciphertext envelope byte is 2
+  for v2 (1 = legacy) and is bound as AAD, and the parser rejects unknown versions and unknown
+  keys.
 
 ## Reading grants lazily
 

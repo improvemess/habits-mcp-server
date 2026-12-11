@@ -59,9 +59,9 @@ Wants to use the instance to attack others, the operator's network, or exhaust r
     known after redeeming, so the pre-redeem cap check stays conservative; an update never counts
     against the cap when the list is written.
   - Storage per vault is bounded by `MAX_SHARES_PER_BLOB` (default 50) and `MAX_BLOB_BYTES`
-    (default 65536). Both are checked before an invite is redeemed, so hitting a cap never burns
+    (default 131072). Both are checked before an invite is redeemed, so hitting a cap never burns
     an invite. The number of vaults is bounded indirectly: creating one needs a write that passes
-    the per-IP limits, each vault is at most 64 KiB by default and the retention cleanup removes
+    the per-IP limits, each vault is at most 128 KiB by default and the retention cleanup removes
     unused ones.
   - **Registered OAuth clients are not capped, deliberately.** Client registration is stateless:
     the `client_id` is an encrypted token that carries the redirect URIs and name, and the server

@@ -1,3 +1,6 @@
+/** How a share got into the vault: a pasted invite link or a grant from a friend. */
+type ShareSource = 'invite' | 'grant';
+
 export interface ShareEntry {
   shareId: string;
   serverBaseUrl: string;
@@ -5,8 +8,18 @@ export interface ShareEntry {
   key: string;
   addedAt: string;
   label?: string;
+  source: ShareSource;
+  /** Id of the sharer's key (generation) this entry's `key` belongs to; set for grants. */
+  keyId?: string;
+  /** Counts key rotations of the share; a higher revision replaces a lower one. */
+  revision?: number;
 }
 
+function isShareSource(value: unknown): value is ShareSource {
+  return value === 'invite' || value === 'grant';
+}
+
+/** Validates a v2 share entry. v1 entries are migrated by the document parser first. */
 export function isShareEntry(value: unknown): value is ShareEntry {
   if (typeof value !== 'object' || value === null) {
     return false;
@@ -18,6 +31,12 @@ export function isShareEntry(value: unknown): value is ShareEntry {
     typeof v['readerToken'] === 'string' &&
     typeof v['key'] === 'string' &&
     typeof v['addedAt'] === 'string' &&
-    (v['label'] === undefined || typeof v['label'] === 'string')
+    (v['label'] === undefined || typeof v['label'] === 'string') &&
+    isShareSource(v['source']) &&
+    (v['keyId'] === undefined || typeof v['keyId'] === 'string') &&
+    (v['revision'] === undefined ||
+      (typeof v['revision'] === 'number' &&
+        Number.isSafeInteger(v['revision']) &&
+        v['revision'] >= 0))
   );
 }
