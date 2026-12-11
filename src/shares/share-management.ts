@@ -4,6 +4,7 @@ import {
   parseInviteUrl,
   type ShareSyncService,
 } from '@improvemess/lib-habits-share';
+import type { DeregistrationReport } from '../identity/identity-service.js';
 import { assertSafeShareHost, type SafeShareOptions } from '../security/safe-fetch.js';
 import { UnsafeShareHostError } from '../security/unsafe-share-host-error.js';
 import { AddShareRateLimiter } from './add-share-rate-limit.js';
@@ -109,6 +110,11 @@ export interface ShareManagementOptions {
   limits?: VaultLimits;
   /** Per-vault limit on `add_share` attempts. Defaults to 10 per hour. */
   addShareLimiter?: AddShareRateLimiter;
+  /**
+   * Runs before the vault is deleted, while the caller still holds `blobKey`: deregisters the
+   * identities and friendships on habits-server. Must not throw; its report is returned.
+   */
+  beforeDelete?: (blob: VaultBlob) => Promise<DeregistrationReport>;
   now?: () => Date;
 }
 
@@ -247,11 +253,25 @@ export class ShareManagementService {
     return summarize(removed);
   }
 
-  /** Deletes the user's whole vault file. Tokens issued earlier then find an empty vault. */
-  public async deleteAll(blob: VaultBlob): Promise<void> {
+  /**
+   * Deletes the user's whole vault file. Tokens issued earlier then find an empty vault. Before
+   * that, the identities and friendships are deregistered on habits-server (best effort, the
+   * deletion happens either way); the report lists what could not be removed. The automatic
+   * retention cleanup has no `blobKey` and cannot do this; habits-server expires unused keys itself.
+   */
+  public async deleteAll(blob: VaultBlob): Promise<DeregistrationReport> {
+    let deregistration: DeregistrationReport = { servers: [] };
+    if (this.options.beforeDelete !== undefined) {
+      try {
+        deregistration = await this.options.beforeDelete(blob);
+      } catch {
+        // An undecryptable vault or a failing step must not block the deletion the user asked for.
+      }
+    }
     await this.options.vaultStore.withLock(blob.blobId, () =>
       this.options.vaultStore.delete(blob.blobId),
     );
+    return deregistration;
   }
 
   public async listShares(blob: VaultBlob): Promise<ShareSummary[]> {

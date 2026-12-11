@@ -17,6 +17,7 @@ import {
 } from '../../shares/share-management.js';
 import { VaultDecryptError, VaultLimitError } from '../../vault/seal.js';
 import { requireMcpBlob, requireMcpScope } from '../auth-context.js';
+import { describeDeregistration } from '../../identity/describe-deregistration.js';
 import { inboxNotice } from './inbox-notice.js';
 import type { ToolDeps } from './index.js';
 
@@ -139,7 +140,8 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
     {
       description:
         'Permanently delete your whole share list from this server: every share key and reader ' +
-        'token it holds. This cannot be undone; you would have to ask your friends for new invite ' +
+        'token it holds. If this server is registered as a friend on a habits-server, its device ' +
+        'key and friendships are removed there first. This cannot be undone; you would have to ask your friends for new invite ' +
         'links. Your connect code and tokens keep working but find an empty list. You must pass ' +
         'confirm=true. Requires the habits-share:manage scope.',
       inputSchema: {
@@ -152,8 +154,11 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
         if (!confirm) {
           return 'Nothing was deleted. Pass confirm=true to delete all your shares permanently.';
         }
-        await deps.shares.deleteAll(requireMcpBlob());
-        return 'All your shares were deleted from this server.';
+        const report = await deps.shares.deleteAll(requireMcpBlob());
+        return [
+          'All your shares were deleted from this server.',
+          ...describeDeregistration(report),
+        ].join('\n');
       }),
   );
 

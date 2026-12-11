@@ -61,6 +61,20 @@ export class NoIdentityError extends Error {
   }
 }
 
+/** What deregistering one habits-server did. Counts only; no ids, keys or tokens. */
+interface DeregistrationServerReport {
+  serverHost: string;
+  friendshipsRemoved: number;
+  friendshipsFailed: number;
+  requestsDeclined: number;
+  /** Whether habits-server accepted the removal of the device key. */
+  identityRemoved: boolean;
+}
+
+export interface DeregistrationReport {
+  servers: DeregistrationServerReport[];
+}
+
 export interface IdentityServiceOptions {
   vaultStore: VaultStore;
   syncService: ShareSyncService;
@@ -92,6 +106,14 @@ const REJECTIONS: Partial<Record<FriendApiErrorCode, IdentityRejectionReason>> =
   identity_exists: 'identity-exists',
   identity_limit_reached: 'identity-limit',
 };
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+}
 
 function findUnsafeHost(error: unknown): UnsafeShareHostError | undefined {
   let current: unknown = error;
@@ -192,6 +214,74 @@ export class IdentityService {
       }
       throw error;
     }
+  }
+
+  /**
+   * For data deletion, while the user still holds `blobKey`: per registered habits-server, ends the
+   * friendships (which revokes every reader between the two), declines pending incoming requests
+   * and removes the device key. Every step is best effort; the report says what failed. Never
+   * throws for a failing server, so the caller can still delete the vault. The identities stay in
+   * the vault (the caller deletes it).
+   */
+  public async deregisterAll(blob: VaultBlob): Promise<DeregistrationReport> {
+    const entries = await this.read(blob);
+    const servers: DeregistrationServerReport[] = [];
+    for (const entry of entries) {
+      const report: DeregistrationServerReport = {
+        serverHost: hostOf(entry.serverBaseUrl),
+        friendshipsRemoved: 0,
+        friendshipsFailed: 0,
+        requestsDeclined: 0,
+        identityRemoved: false,
+      };
+      servers.push(report);
+      const sync = this.options.syncService;
+      let token: string;
+      try {
+        token = (await this.signIn(blob, entry.serverBaseUrl)).sessionToken;
+      } catch {
+        // The identity is gone or the server is unreachable; nothing more can be done from here.
+        continue;
+      }
+      try {
+        const friendships = await sync.listFriendshipsOrFail(entry.serverBaseUrl, token);
+        for (const f of friendships.filter((x) => x.state === 'active')) {
+          try {
+            await sync.removeFriendshipOrFail(entry.serverBaseUrl, token, f.friendshipId);
+            report.friendshipsRemoved += 1;
+          } catch {
+            report.friendshipsFailed += 1;
+          }
+        }
+      } catch {
+        report.friendshipsFailed += 1;
+      }
+      try {
+        const requests = await sync.listFriendRequestsOrFail(
+          entry.serverBaseUrl,
+          token,
+          'incoming',
+        );
+        for (const r of requests.filter((x) => x.state === 'pending')) {
+          try {
+            await sync.declineFriendRequestOrFail(entry.serverBaseUrl, token, r.requestId);
+            report.requestsDeclined += 1;
+          } catch {
+            // best effort: pending requests expire on their own
+          }
+        }
+      } catch {
+        // best effort
+      }
+      try {
+        await sync.deleteIdentityOrFail(entry.serverBaseUrl, token, entry.identityId);
+        report.identityRemoved = true;
+      } catch {
+        // reported through identityRemoved
+      }
+    }
+    this.forgetSessions(blob.blobId);
+    return { servers };
   }
 
   /** Forgets cached sessions of a vault (after data deletion or rotation). */

@@ -174,7 +174,8 @@ const SCRIPT = String.raw`(function () {
         csrf = '';
         $('list').textContent = '';
         show(false);
-        say('All your shares were deleted from this server.', false);
+        var notes = r.data && Array.isArray(r.data.notes) ? r.data.notes.join(' ') : '';
+        say('All your shares were deleted from this server. ' + notes, false);
       } else {
         say(message(r, 'Deleting failed.'), true);
       }
@@ -232,8 +233,9 @@ server, over the API, when you add the share.</p>
 <h3>Delete all my data</h3>
 <form id="delete-form" autocomplete="off">
 <p class="error"><strong>Warning: this cannot be undone.</strong> It permanently deletes your whole
-share list, including every share key and reader token, from this server. To read those shares
-again you would have to ask your friends for new invite links. Your connect code keeps working but
+share list, including every share key and reader token, from this server. If you connected this
+server as a friend in the Habits app, it first ends those friendships and removes its device key on
+the habits-server. To read those shares again you would have to ask your friends to share again. Your connect code keeps working but
 finds an empty list.</p>
 <label><input id="delete-ack" type="checkbox"> I understand that all my shares will be deleted for good.</label>
 <button id="delete-button" type="submit" disabled>Delete all my shares</button>

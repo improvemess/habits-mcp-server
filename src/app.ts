@@ -19,7 +19,7 @@ import { createSafeFetch, type SafeShareOptions } from './security/safe-fetch.js
 import { ShareManagementService } from './shares/share-management.js';
 import { FileVaultStore } from './vault/file-vault-store.js';
 import type { VaultStore } from './vault/vault-store.js';
-import { IdentityService } from './identity/identity-service.js';
+import { IdentityService, type DeregistrationReport } from './identity/identity-service.js';
 import { InboxService } from './inbox/inbox-service.js';
 import { FriendService } from './friends/friend-service.js';
 import { createSharesRouter } from './web/shares-router.js';
@@ -59,19 +59,20 @@ export function createApp(options: AppOptions = {}): express.Application {
   };
   const syncService =
     options.syncService ?? ShareSyncService.createInstance(createSafeFetch(shareHostOptions));
+  const identities = new IdentityService({
+    vaultStore,
+    syncService,
+    hostOptions: shareHostOptions,
+    limits,
+  });
   const shares = new ShareManagementService({
+    beforeDelete: (blob): Promise<DeregistrationReport> => identities.deregisterAll(blob),
     vaultStore,
     limits,
     addShareLimiter:
       options.addShareLimiter ?? new AddShareRateLimiter({ max: config.addShareMaxPerHour }),
     syncService,
     hostOptions: shareHostOptions,
-  });
-  const identities = new IdentityService({
-    vaultStore,
-    syncService,
-    hostOptions: shareHostOptions,
-    limits,
   });
   const friends = new FriendService({
     vaultStore,

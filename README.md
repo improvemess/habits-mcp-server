@@ -76,10 +76,14 @@ host) to restrict an instance to known habits-servers. See the
 - **Delete your data:** call the `delete_all_shares` tool with `confirm: true`, or sign in on
   `/shares/add` and use "Delete all my data" (a warning and a confirmation checkbox guard it).
   The vault file with all share keys and reader tokens is removed; existing tokens then simply see
-  an empty list. This cannot be undone.
+  an empty list. This cannot be undone. If this server is registered as a friend on a
+  habits-server, the friendships and the device key are removed there first (best effort; the
+  response says what is left).
 - **Retention:** a vault that has not been used (listing, reading, adding or removing shares) for
   `BLOB_RETENTION_DAYS` days (default 365; `0` disables) is deleted automatically. The cleanup runs
-  at startup and every `CLEANUP_INTERVAL_HOURS` hours (default 24) and logs only a count.
+  at startup and every `CLEANUP_INTERVAL_HOURS` hours (default 24) and logs only a count. It
+  cannot deregister a friend identity (it has no key); habits-server expires unused identities
+  after 12 months, which is why the default is 365 days.
 - OAuth clients are not capped: registration is stateless (the `client_id` is an encrypted token),
   so it stores nothing; `/register` is rate limited per IP. See the
   [threat model](docs/threat-model.md).
