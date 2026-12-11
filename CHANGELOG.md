@@ -1,3 +1,9 @@
+## [1.8.0](https://github.com/improvemess/habits-mcp-server/compare/v1.7.0...v1.8.0) (2026-12-11)
+
+### Features
+
+* report revoked and stale-key shares in the read tools ([#35](https://github.com/improvemess/habits-mcp-server/issues/35)) ([f86da2e](https://github.com/improvemess/habits-mcp-server/commit/f86da2e1c04781045dd739e251bef1f06d9bcd98))
+
 ## [1.7.0](https://github.com/improvemess/habits-mcp-server/compare/v1.6.0...v1.7.0) (2026-12-11)
 
 ### Features
