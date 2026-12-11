@@ -1,3 +1,14 @@
+## [1.9.0](https://github.com/improvemess/habits-mcp-server/compare/v1.8.0...v1.9.0) (2026-12-11)
+
+* document the friends path in the threat model, user guide and privacy statement ([#40](https://github.com/improvemess/habits-mcp-server/issues/40)) ([b4b68ab](https://github.com/improvemess/habits-mcp-server/commit/b4b68abc0a98139d2996e33d51ebe876a57efd73))
+
+### Features
+
+* add the /friend page with friends link, QR code and friend requests ([#37](https://github.com/improvemess/habits-mcp-server/issues/37)) ([af8b6b7](https://github.com/improvemess/habits-mcp-server/commit/af8b6b7f709dcd42a7bf9e6c15029a122d3e3650))
+* deregister the identity and friendships when the user deletes their data ([#39](https://github.com/improvemess/habits-mcp-server/issues/39)) ([7eed1a9](https://github.com/improvemess/habits-mcp-server/commit/7eed1a918c9272a988a38b6fb509e0f9202223ce))
+* process the grants inbox lazily and add shares automatically ([#38](https://github.com/improvemess/habits-mcp-server/issues/38)) ([349643f](https://github.com/improvemess/habits-mcp-server/commit/349643f5996dbec02e0a2f0672f4f9dd8346806e))
+* register an identity on habits-server for the vault ([#36](https://github.com/improvemess/habits-mcp-server/issues/36)) ([aa9a509](https://github.com/improvemess/habits-mcp-server/commit/aa9a509a499dc9c70d37626405742fdd0cd867a7))
+
 ## [1.8.0](https://github.com/improvemess/habits-mcp-server/compare/v1.7.0...v1.8.0) (2026-12-11)
 
 ### Features
