@@ -1,3 +1,4 @@
+import { ShareSyncService } from '@improvemess/lib-habits-share';
 import express, { type Request, type Response } from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -11,12 +12,18 @@ import { registerTools as defaultRegisterTools, type RegisterTools } from './mcp
 import { createConsentRouter } from './oauth/consent-router.js';
 import { HabitsOAuthProvider } from './oauth/provider.js';
 import { SUPPORTED_SCOPES } from './oauth/scopes.js';
+import { createSafeFetch, type SafeShareOptions } from './security/safe-fetch.js';
+import { ShareManagementService } from './shares/share-management.js';
 import { FileVaultStore } from './vault/file-vault-store.js';
 import type { VaultStore } from './vault/vault-store.js';
 
 export interface AppOptions {
   vaultStore?: VaultStore;
   registerTools?: RegisterTools;
+  /** Talks to habits-servers (redeems invites). Defaults to one behind the SSRF-safe fetch. */
+  syncService?: ShareSyncService;
+  /** SSRF guard options (allow-list, test resolver). Defaults to `ALLOWED_SHARE_HOSTS`. */
+  shareHostOptions?: SafeShareOptions;
 }
 
 // Never log query strings: OAuth requests carry state and PKCE values there.
@@ -27,6 +34,13 @@ const ACCESS_LOG_FORMAT =
 export function createApp(options: AppOptions = {}): express.Application {
   const app = express();
   const vaultStore = options.vaultStore ?? new FileVaultStore(config.dataDir);
+  const shareHostOptions = options.shareHostOptions ?? { allowedHosts: config.allowedShareHosts };
+  const shares = new ShareManagementService({
+    vaultStore,
+    syncService:
+      options.syncService ?? ShareSyncService.createInstance(createSafeFetch(shareHostOptions)),
+    hostOptions: shareHostOptions,
+  });
   const baseUrl = config.publicBaseUrl;
   const resourceUrl = new URL('/mcp', baseUrl);
   const provider = new HabitsOAuthProvider(resourceUrl, baseUrl.protocol === 'https:');
@@ -61,7 +75,7 @@ export function createApp(options: AppOptions = {}): express.Application {
     '/mcp',
     express.json({ limit: '1mb' }),
     createMcpRouter({
-      deps: { vaultStore },
+      deps: { vaultStore, shares },
       registerTools: options.registerTools ?? defaultRegisterTools,
       verifier: provider,
       resourceUrl,

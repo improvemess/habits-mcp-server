@@ -20,6 +20,21 @@ A user connects Claude.ai (or any MCP client) to one public instance via OAuth a
   into a `blobId` and a `blobKey`. The server stores only the `blobId` and the ciphertext of the
   user's share list; the `blobKey` lives only inside the user's OAuth tokens.
 
+## Tools
+
+| Tool           | Scope                                 | Purpose                                                  |
+| -------------- | ------------------------------------- | -------------------------------------------------------- |
+| `add_share`    | `habits-share:manage`                 | Redeem an invite link and add the share to your list     |
+| `remove_share` | `habits-share:manage`                 | Remove a share by share id or exact label                |
+| `list_shares`  | `habits-share:read` or `...:manage`   | List share id, label, habits-server host and date added  |
+
+`add_share` order: parse the link, check the host (SSRF guard), decrypt your share list, check the
+share cap, redeem the invite, write the list. A wrong connect code therefore never burns an
+invite. If saving fails after the redeem, the invite is used up and the sharer must create a new
+one; the error says so. Keys and reader tokens are never returned or logged. **Pasting an invite
+link into the chat sends its share key to the LLM provider**; the tool description points to the
+web page `/shares/add` as the safer path.
+
 ## Security
 
 Outbound requests to share servers are guarded against SSRF (https only, no private or metadata
