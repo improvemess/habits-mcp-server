@@ -1,4 +1,4 @@
-import { ShareSyncService } from '@improvemess/lib-habits-share';
+import { ShareSyncService, type HabitOverviewService } from '@improvemess/lib-habits-share';
 import express, { type Request, type Response } from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -12,6 +12,7 @@ import { registerTools as defaultRegisterTools, type RegisterTools } from './mcp
 import { createConsentRouter } from './oauth/consent-router.js';
 import { HabitsOAuthProvider } from './oauth/provider.js';
 import { SUPPORTED_SCOPES } from './oauth/scopes.js';
+import { createHabitOverview } from './habits/overview.js';
 import { createSafeFetch, type SafeShareOptions } from './security/safe-fetch.js';
 import { ShareManagementService } from './shares/share-management.js';
 import { FileVaultStore } from './vault/file-vault-store.js';
@@ -24,6 +25,8 @@ export interface AppOptions {
   syncService?: ShareSyncService;
   /** SSRF guard options (allow-list, test resolver). Defaults to `ALLOWED_SHARE_HOSTS`. */
   shareHostOptions?: SafeShareOptions;
+  /** Reads shares for the read tools. Defaults to one behind the SSRF-safe fetch. */
+  habitOverview?: HabitOverviewService;
 }
 
 // Never log query strings: OAuth requests carry state and PKCE values there.
@@ -41,6 +44,8 @@ export function createApp(options: AppOptions = {}): express.Application {
       options.syncService ?? ShareSyncService.createInstance(createSafeFetch(shareHostOptions)),
     hostOptions: shareHostOptions,
   });
+  const habitOverview =
+    options.habitOverview ?? createHabitOverview(createSafeFetch(shareHostOptions));
   const baseUrl = config.publicBaseUrl;
   const resourceUrl = new URL('/mcp', baseUrl);
   const provider = new HabitsOAuthProvider(resourceUrl, baseUrl.protocol === 'https:');
@@ -75,7 +80,7 @@ export function createApp(options: AppOptions = {}): express.Application {
     '/mcp',
     express.json({ limit: '1mb' }),
     createMcpRouter({
-      deps: { vaultStore, shares },
+      deps: { vaultStore, shares, habitOverview },
       registerTools: options.registerTools ?? defaultRegisterTools,
       verifier: provider,
       resourceUrl,
