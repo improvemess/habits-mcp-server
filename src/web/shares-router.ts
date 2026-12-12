@@ -17,7 +17,8 @@ import {
   requireJson,
   stringField,
 } from './web-common.js';
-import { endSession, readSession, startSession } from './session.js';
+import { endSession, extendSession, lifetimeOf, readSession, startSession } from './session.js';
+import type { InboxService } from '../inbox/inbox-service.js';
 import { describeDeregistration } from '../identity/describe-deregistration.js';
 import type { FriendService } from '../friends/friend-service.js';
 import { registerFriendRoutes } from './friend-routes.js';
@@ -46,13 +47,20 @@ function sendError(res: Response, error: unknown): void {
     .json({ error: mapped.error, message: texts(res.req).api[mapped.message] });
 }
 
+export interface SharesRouterOptions {
+  shares: ShareManagementService;
+  secureCookies: boolean;
+  friends: { service: FriendService; defaultServer: string };
+  habits: HabitOverviewService;
+  inbox: InboxService;
+}
+
+/** Grants that stay unhandled for a reason the user can do nothing about on this page. */
+const QUIET_PROBLEMS = new Set(['server-unavailable', 'older-grant']);
+
 /** The `/friend` page and its JSON API: friends, listing and removing shares, deleting all data. */
-export function createSharesRouter(
-  shares: ShareManagementService,
-  secureCookies: boolean,
-  friends: { service: FriendService; defaultServer: string },
-  habits: HabitOverviewService,
-): Router {
+export function createSharesRouter(options: SharesRouterOptions): Router {
+  const { shares, secureCookies, friends, habits, inbox } = options;
   const router = Router();
   router.get('/friend', limiter(120), (_req, res) => {
     renderFriendPage(res, friends.defaultServer);
@@ -60,7 +68,7 @@ export function createSharesRouter(
 
   router.use('/shares/api', noStore, express.json({ limit: '8kb' }));
   router.use('/shares/api/login', limiter(10));
-  router.use('/shares/api', limiter(120, true), limiter(30, false));
+  router.use('/shares/api', limiter(120, true), limiter(30, false, '/inbox'));
 
   router.post('/shares/api/login', requireJson, (req, res) => {
     const bytes = parseConnectCode(stringField(req, 'code', 200) ?? '');
@@ -70,7 +78,7 @@ export function createSharesRouter(
     }
     // The vault is not consulted, so a login cannot reveal whether a vault exists.
     void startSession(res, deriveFromConnectCode(bytes), secureCookies).then(
-      (csrf) => res.json({ csrf }),
+      (session) => res.json(session),
       (error: unknown) => sendError(res, error),
     );
   });
@@ -85,7 +93,37 @@ export function createSharesRouter(
 
   router.get('/shares/api/session', async (req, res) => {
     const session = await readSession(req, secureCookies);
-    res.json(session === undefined ? { loggedIn: false } : { loggedIn: true, csrf: session.csrf });
+    res.json(
+      session === undefined
+        ? { loggedIn: false }
+        : { loggedIn: true, csrf: session.csrf, ...lifetimeOf(session) },
+    );
+  });
+
+  // Sent while the page is in use, never by its automatic checks.
+  router.post('/shares/api/session/extend', requireJson, async (req, res) => {
+    const session = await authedWithCsrf(req, res);
+    if (session === undefined) {
+      return;
+    }
+    res.json(await extendSession(res, session, secureCookies));
+  });
+
+  // Fetches habits shared since the last look, like a tool call does (same throttle).
+  router.post('/shares/api/inbox', limiter(30), requireJson, async (req, res) => {
+    const session = await authedWithCsrf(req, res);
+    if (session === undefined) {
+      return;
+    }
+    try {
+      const report = await inbox.process(session.blob);
+      const failed = report.problems
+        .filter((p) => !QUIET_PROBLEMS.has(p.reason))
+        .reduce((sum, p) => sum + p.count, 0);
+      res.json({ added: report.added.length, failed });
+    } catch (error) {
+      sendError(res, error);
+    }
   });
 
   router.get('/shares/api/shares', async (req, res) => {

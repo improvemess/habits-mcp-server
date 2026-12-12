@@ -28,18 +28,19 @@ can still read your habits while a request is processed.
 
 ## Data processed
 
-| Data                              | Purpose                         | Where, how long                                                                         |
-| --------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------- |
-| Encrypted list of shares          | Remember which shares you added | One file per user in the data directory, encrypted, until deleted or expired            |
-| Id derived from the connect code  | Name of that file               | Same file name                                                                          |
-| Access and refresh tokens         | Keep a client signed in         | Held by your client only; the server keeps no copy. Expire after 1 hour / 30 days       |
-| Authorization codes               | Complete the sign-in            | Server memory, 5 minutes, then discarded                                                |
-| Web session for the friends page  | Keep you signed in on `/friend` | An encrypted cookie in your browser, 15 minutes; also set when you allow an app         |
-| Identity keys (friends path)      | Receive grants as a friend      | Inside the encrypted list: private and public keys of one identity per habits-server    |
-| Pinned friends (friends path)     | Verify who sends you grants     | Inside the encrypted list: the public keys and fingerprint of each friend, a label      |
-| Friend sessions and pending lists | Confirm requests, fetch grants  | Server memory only, a few minutes; the page asks habits-server each time                |
-| Habit data of your shares         | Answer your request             | Server memory while the request is processed; not written to disk                       |
-| Access logs                       | Operation, abuse defence        | Method, path without query, status, time and client address, as the operator keeps them |
+| Data                              | Purpose                         | Where, how long                                                                                                        |
+| --------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Encrypted list of shares          | Remember which shares you added | One file per user in the data directory, encrypted, until deleted or expired                                           |
+| Id derived from the connect code  | Name of that file               | Same file name                                                                                                         |
+| Access and refresh tokens         | Keep a client signed in         | Held by your client only; the server keeps no copy. Expire after 1 hour / 30 days                                      |
+| Authorization codes               | Complete the sign-in            | Server memory, 5 minutes, then discarded                                                                               |
+| Web session for the friends page  | Keep you signed in on `/friend` | An encrypted cookie in your browser, 15 minutes, renewed up to 1 hour while you use it; also set when you allow an app |
+| Friend link on the friends page   | Survive a reload of the page    | In your browser (`sessionStorage`) until you sign out or close the tab                                                 |
+| Identity keys (friends path)      | Receive grants as a friend      | Inside the encrypted list: private and public keys of one identity per habits-server                                   |
+| Pinned friends (friends path)     | Verify who sends you grants     | Inside the encrypted list: the public keys and fingerprint of each friend, a label                                     |
+| Friend sessions and pending lists | Confirm requests, fetch grants  | Server memory only, a few minutes; the page asks habits-server each time                                               |
+| Habit data of your shares         | Answer your request             | Server memory while the request is processed; not written to disk                                                      |
+| Access logs                       | Operation, abuse defence        | Method, path without query, status, time and client address, as the operator keeps them                                |
 
 The list of shares contains for each share: the label you chose, the habits-server address, the
 share key, a reader token and the date added.

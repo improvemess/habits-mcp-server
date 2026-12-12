@@ -102,12 +102,13 @@ export function createApp(options: AppOptions = {}): express.Application {
   // Consent submit + privacy page must precede the SDK router (which owns /authorize).
   app.use(createConsentRouter(provider, baseUrl.protocol === 'https:'));
   app.use(
-    createSharesRouter(
+    createSharesRouter({
       shares,
-      baseUrl.protocol === 'https:',
-      { service: friends, defaultServer: config.defaultHabitsServer },
-      habitOverview,
-    ),
+      secureCookies: baseUrl.protocol === 'https:',
+      friends: { service: friends, defaultServer: config.defaultHabitsServer },
+      habits: habitOverview,
+      inbox,
+    }),
   );
   app.use(
     mcpAuthRouter({

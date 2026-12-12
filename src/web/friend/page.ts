@@ -6,98 +6,190 @@ import {
 import type { Texts } from '../i18n/en.js';
 import { languageOf, texts } from '../i18n/language.js';
 import { trustStatement } from '../pages/trust.js';
+import { USERNAME } from '../password-field.js';
 import { applyPageSecurity } from '../security.js';
-import { AI_AVATAR, banner, card } from '../ui/components.js';
+import { AI_AVATAR, banner, card, details } from '../ui/components.js';
 import { escapeHtml } from '../ui/escape.js';
 import { layout } from '../ui/layout.js';
-import { USERNAME } from '../password-field.js';
 import { friendScript } from './script.js';
+
+const APP_RELEASES = 'https://github.com/improvemess/habits/releases/latest';
+
+type Words = Texts['friend'];
 
 function field(id: string, label: string, attributes: string): string {
   return `<div class="field"><label for="${id}">${label}</label><input id="${id}" ${attributes}></div>`;
 }
 
-function section(title: string, html: string): string {
-  return `<h3>${title}</h3>${card(html)}`;
+function button(id: string, kind: string, label: string): string {
+  return `<button id="${id}" class="btn ${kind}" type="button">${label}</button>`;
 }
 
-function list(id: string, emptyId: string, empty: string): string {
-  return `<p id="${emptyId}" class="muted">${empty}</p><ul id="${id}" class="list"></ul>`;
+function heading(title: string): string {
+  return `<h2 tabindex="-1">${title}</h2>`;
 }
 
-function body(t: Texts['friend'], trust: string, defaultServer: string): string {
-  return `${trust}
-<div id="status" class="banner info" role="status" aria-live="polite"></div>
-<section id="landing" hidden>
+function view(name: string, html: string): string {
+  return `<section id="view-${name}" hidden>${html}</section>`;
+}
+
+function steps(t: Words, current: number): string {
+  const dots = [1, 2, 3]
+    .map((n) => `<span class="dot${n <= current ? ' on' : ''}">${n}</span>`)
+    .join('<i></i>');
+  return `<div class="steps" role="img" aria-label="${t.step.replace('{n}', String(current))}">${dots}</div>`;
+}
+
+function landing(t: Words): string {
+  return `<section id="landing" hidden>
 ${card(
   `<h2>${t.landingTitle}</h2><p>${t.landingText}</p>` +
+    banner('ai', t.landingAi) +
     `<a id="app-link" class="btn primary" href="#">${t.openInApp}</a>` +
+    `<a class="btn" href="${APP_RELEASES}" rel="noopener noreferrer">${t.getApp}</a>` +
     `<p id="landing-fp-row">${t.safetyNumber}: <code id="landing-fp" class="digits"></code>${t.landingCompare}</p>`,
 )}
-</section>
-<section id="login" hidden>
-${card(
-  `<h2>${t.signIn}</h2><form id="login-form">` +
-    `<input type="text" name="username" autocomplete="username" value="${USERNAME}" class="visually-hidden" tabindex="-1" aria-hidden="true" readonly>` +
-    field(
-      'code',
-      t.password,
-      'type="password" required maxlength="200" autocomplete="current-password" spellcheck="false"',
-    ) +
-    `<button class="btn primary" type="submit">${t.signIn}</button></form>`,
-)}
-</section>
-<section id="manage" hidden>
-<h2 id="manage-title" tabindex="-1">${t.linkTitle}</h2>
-${card(
-  `<form id="link-form" autocomplete="off">` +
-    field(
-      'server',
-      t.server,
-      `type="text" required maxlength="300" value="${escapeHtml(defaultServer)}" spellcheck="false"`,
-    ) +
-    field(
-      'name',
-      t.name,
-      `type="text" maxlength="${MAX_ASSISTANT_NAME_LENGTH}" placeholder="${DEFAULT_ASSISTANT_NAME}"`,
-    ) +
-    `<p class="small muted">${t.nameHint}</p>` +
-    `<button id="link-button" class="btn primary" type="submit">${t.createLink}</button></form>` +
-    `<div id="link-result" hidden>` +
-    `<div id="qr" class="qr" data-label="${t.qrLabel}" hidden></div>` +
-    `<p class="small muted center">${t.linkExpires} <span id="link-expires"></span></p>` +
-    field('link-text', t.linkText, 'type="text" readonly') +
-    `<button id="copy" class="btn" type="button">${t.copyLink}</button>` +
-    `<p>${t.linkFingerprint}: <code id="link-fp" class="digits"></code></p></div>`,
-)}
-${section(t.requests, `${list('requests', 'no-requests', t.noRequests)}<p class="small muted">${t.compareHint}</p>`)}
-${section(t.friends, list('friends', 'no-friends', t.noFriends))}
-${section(t.shares, list('list', 'no-shares', t.noShares))}
-${section(t.identities, list('identities', 'no-identities', t.noIdentities))}
-<p id="unavailable" class="muted" role="status"></p>
-<button id="refresh" class="btn" type="button">${t.refresh}</button>
-<button id="logout" class="btn text" type="button">${t.signOut}</button>
+${button('landing-manage', 'text', t.landingManage)}
+</section>`;
+}
+
+function login(t: Words): string {
+  return view(
+    'login',
+    card(
+      `${heading(t.signIn)}<form id="login-form">` +
+        `<input type="text" name="username" autocomplete="username" value="${USERNAME}" class="visually-hidden" tabindex="-1" aria-hidden="true" readonly>` +
+        field(
+          'code',
+          t.password,
+          'type="password" required maxlength="200" autocomplete="current-password" spellcheck="false"',
+        ) +
+        `<button class="btn primary" type="submit">${t.signIn}</button></form>` +
+        `<p class="small muted">${t.passwordHint}</p>`,
+    ),
+  );
+}
+
+/** Step 1: the friend link as a button for this phone and as a QR code for another screen. */
+function add(t: Words): string {
+  return view(
+    'add',
+    steps(t, 1) +
+      heading(t.addTitle) +
+      `<p>${t.addText}</p>` +
+      `<p id="link-loading" class="muted center" role="status">${t.makingCode}</p>` +
+      `<div id="link-failed" hidden>${banner('error', '<span id="link-error"></span>', 'alert')}${button('retry-link', 'primary', t.tryAgain)}</div>` +
+      `<div id="link-result" hidden>` +
+      `<div id="qr" class="qr" data-label="${t.qrLabel}"></div>` +
+      `<a id="open-app" class="btn" href="#">${t.openInApp}</a>` +
+      button('copy', 'text', t.copyLink) +
+      `<p id="waiting" class="center small muted" role="status"></p>` +
+      details(t.details, `<p>${t.linkFingerprint}: <code id="link-fp" class="digits"></code></p>`) +
+      `</div>` +
+      card(
+        field(
+          'name',
+          t.name,
+          `type="text" maxlength="${MAX_ASSISTANT_NAME_LENGTH}" placeholder="${DEFAULT_ASSISTANT_NAME}" autocomplete="off"`,
+        ) + button('use-name', '', t.useName),
+      ) +
+      `<p class="small muted">${t.noApp} <a href="${APP_RELEASES}" rel="noopener noreferrer">${t.getApp}</a></p>` +
+      button('back', 'text', t.backToOverview),
+  );
+}
+
+/** Step 2: the request of the phone. Accepting is always the user's own click. */
+function request(t: Words): string {
+  return view(
+    'request',
+    steps(t, 2) +
+      heading(t.compareTitle) +
+      `<p id="request-question"></p>` +
+      card('<code id="request-number" class="digits center"></code>') +
+      `<p class="small muted">${t.compareHint}</p>` +
+      button('match', 'primary', t.match) +
+      button('no-match', 'danger', t.noMatch),
+  );
+}
+
+/** Step 3: what to tap in the app; the first habit appears by itself. */
+function share(t: Words): string {
+  return view(
+    'share',
+    steps(t, 3) +
+      heading(t.shareTitle) +
+      banner('ok', `<strong>${t.connected}</strong>${t.shareIntro}`) +
+      card(
+        `<ol class="list"><li>1. ${t.shareOpen}</li><li>2. ${t.shareTap}</li>` +
+          `<li><span>3. <span id="share-name"></span></span></li></ol>`,
+      ) +
+      `<p id="share-waiting" role="status"></p>` +
+      button('to-overview', '', t.toOverview),
+  );
+}
+
+function overview(t: Words): string {
+  return view(
+    'overview',
+    heading(t.overviewTitle) +
+      `<p id="no-friends" class="muted">${t.noFriends}</p>` +
+      `<div id="friends"></div>` +
+      button('add-friend', '', t.addFriend),
+  );
+}
+
+/** Rarely needed: another server (step 1), the identities, signing out and deleting everything. */
+function advanced(t: Words, defaultServer: string): string {
+  const server = field(
+    'server',
+    t.server,
+    `type="text" maxlength="300" value="${escapeHtml(defaultServer)}" spellcheck="false" autocomplete="off"`,
+  );
+  return `<div id="advanced" hidden><details id="advanced-details"><summary>${t.advanced}</summary>
+<div id="server-settings" hidden>${card(server + button('use-server', '', t.useServer))}</div>
+<h3>${t.identities}</h3>
+${card(`<p id="no-identities" class="muted">${t.noIdentities}</p><ul id="identities" class="list"></ul>`)}
+${button('logout', '', t.signOut)}
 <h3>${t.deleteTitle}</h3>
 <form id="delete-form" autocomplete="off">
 ${banner('error', `<strong>${t.deleteWarning}</strong>${t.deleteText}`)}
 <label class="check"><input id="delete-ack" type="checkbox"> <span>${t.deleteAck}</span></label>
 <button id="delete-button" type="submit" disabled class="btn danger">${t.deleteButton}</button>
-</form>
-</section>
+</form></details></div>`;
+}
+
+function body(all: Texts, defaultServer: string): string {
+  const t = all.friend;
+  return `<div id="status" class="banner info" role="status" aria-live="polite"></div>
+<div id="offline" class="banner warn" role="alert" hidden>${all.client.offline}</div>
+<div id="expiring" class="banner warn" role="alert" hidden><span id="expiring-text"></span> ${button('stay', 'inline', t.stay)}</div>
+<div id="unavailable" class="banner warn" role="status" hidden></div>
+<div id="failed-grant" class="banner error" role="alert" hidden>${all.client.failedGrant}</div>
+${landing(t)}
+<div id="app">
+${view('loading', `<div role="status" aria-label="${t.loading}">${card('<span class="skeleton"></span><span class="skeleton short"></span>').repeat(2)}</div>`)}
+${login(t)}
+${add(t)}
+${request(t)}
+${share(t)}
+${overview(t)}
+${advanced(t, defaultServer)}
+</div>
+${trustStatement(all)}
 <noscript>${banner('error', t.noScript)}</noscript>`;
 }
 
 /** GET /friend: static HTML apart from the default server; the fragment is only read client-side. */
 export function renderFriendPage(res: Response, defaultServer: string): void {
   const nonce = applyPageSecurity(res, { script: true, api: true });
-  const t = texts(res.req);
+  const all = texts(res.req);
   res.send(
     layout(nonce, {
       lang: languageOf(res.req),
-      title: t.friend.title,
-      heading: `<div class="title-row">${AI_AVATAR}<h1>${t.friend.title}</h1></div>`,
-      body: body(t.friend, trustStatement(t), defaultServer),
-      script: friendScript(t.client),
+      title: all.friend.title,
+      heading: `<div class="title-row">${AI_AVATAR}<h1>${all.friend.title}</h1></div>`,
+      body: body(all, defaultServer),
+      script: friendScript(all.client),
     }),
   );
 }

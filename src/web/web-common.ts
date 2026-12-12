@@ -20,11 +20,19 @@ export function stringField(req: Request, name: string, max: number): string | u
   return typeof value === 'string' && value.length <= max ? value : undefined;
 }
 
-export function limiter(limit: number, onlyReads?: boolean): ReturnType<typeof rateLimit> {
+/** `except` names a path with a limit of its own. */
+export function limiter(
+  limit: number,
+  onlyReads?: boolean,
+  except?: string,
+): ReturnType<typeof rateLimit> {
   return rateLimit({
     ...(onlyReads === undefined
       ? {}
-      : { skip: (req: Request): boolean => (req.method === 'GET') !== onlyReads }),
+      : {
+          skip: (req: Request): boolean =>
+            (req.method === 'GET') !== onlyReads || req.path === except,
+        }),
     windowMs: WINDOW_MS,
     limit,
     standardHeaders: true,

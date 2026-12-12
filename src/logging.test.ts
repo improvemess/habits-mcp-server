@@ -147,6 +147,8 @@ describe('logging hygiene', () => {
       serverBaseUrl: 'https://habits.example.com',
       friendshipId: BODY_SECRET,
     });
+    await authed(request(app).post('/shares/api/session/extend')).send({});
+    await authed(request(app).post('/shares/api/inbox')).send({});
     await authed(request(app).delete('/shares/api/blob')).send({ confirm: true });
     await authed(request(app).post('/shares/api/logout')).send({});
     await request(app).get('/health');
