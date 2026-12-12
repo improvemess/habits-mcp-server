@@ -1,3 +1,9 @@
+## [3.4.0](https://github.com/improvemess/habits-mcp-server/compare/v3.3.0...v3.4.0) (2026-12-12)
+
+### Features
+
+* shorten the consent page, add a copy button and sign /friend in on allow ([#59](https://github.com/improvemess/habits-mcp-server/issues/59)) ([bf45248](https://github.com/improvemess/habits-mcp-server/commit/bf452489c4a14970ea7b1745cacd337be44565c3))
+
 ## [3.3.0](https://github.com/improvemess/habits-mcp-server/compare/v3.2.0...v3.3.0) (2026-12-12)
 
 ### Features
