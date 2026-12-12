@@ -104,12 +104,23 @@ const SCRIPT = String.raw`(function () {
     holder.appendChild(svg);
   }
 
-  function row(list, text, label, onClick, extra) {
+  // The server sends fingerprints in groups of five digits, like the app shows them.
+  function addFingerprint(parent, fingerprint) {
+    var code = document.createElement('code');
+    code.className = 'fingerprint';
+    code.textContent = fingerprint;
+    parent.appendChild(code);
+  }
+
+  function row(list, text, label, onClick, extra, fingerprint) {
     var li = document.createElement('li');
     var info = document.createElement('span');
+    info.className = 'info';
     info.textContent = text;
+    if (fingerprint) { addFingerprint(info, fingerprint); }
     li.appendChild(info);
     var actions = document.createElement('span');
+    actions.className = 'actions';
     (extra || []).forEach(function (b) { actions.appendChild(b); });
     var button = document.createElement('button');
     button.type = 'button';
@@ -149,7 +160,8 @@ const SCRIPT = String.raw`(function () {
       ids.textContent = '';
       (data.identities || []).forEach(function (i) {
         var li = document.createElement('li');
-        li.textContent = i.serverBaseUrl + ' – fingerprint ' + i.fingerprint;
+        li.textContent = i.serverBaseUrl + ' – fingerprint';
+        addFingerprint(li, i.fingerprint);
         ids.appendChild(li);
       });
       $('no-identities').hidden = (data.identities || []).length > 0;
@@ -159,7 +171,10 @@ const SCRIPT = String.raw`(function () {
         var name = req.displayName || 'Unnamed';
         var ack = document.createElement('input');
         ack.type = 'checkbox';
-        ack.setAttribute('aria-label', 'I compared the fingerprint of ' + name + ' with the app');
+        var ackLabel = document.createElement('label');
+        ackLabel.className = 'ack';
+        ackLabel.appendChild(ack);
+        ackLabel.appendChild(document.createTextNode(' I compared this fingerprint with the app, it is identical.'));
         var accept = document.createElement('button');
         accept.type = 'button';
         accept.textContent = 'Accept';
@@ -169,22 +184,22 @@ const SCRIPT = String.raw`(function () {
             if (r2.ok) { say('Friend added.', false); refresh(); } else { say(message(r2, 'Accepting failed.'), true); }
           });
         });
-        row(reqs, name + ' – fingerprint ' + req.fingerprint, 'Decline', function () {
+        row(reqs, name + ' – fingerprint', 'Decline', function () {
           api('POST', '/shares/api/friend/decline', { serverBaseUrl: req.serverBaseUrl, requestId: req.requestId }).then(function (r2) {
             if (r2.ok) { say('Request declined.', false); refresh(); } else { say(message(r2, 'Declining failed.'), true); }
           });
-        }, [ack, accept]);
+        }, [ackLabel, accept], req.fingerprint);
       });
       $('no-requests').hidden = (data.requests || []).length > 0;
       var friends = $('friends');
       friends.textContent = '';
       (data.friends || []).forEach(function (f) {
         var name = f.displayName || 'Unnamed';
-        row(friends, name + ' – fingerprint ' + f.fingerprint + (f.pinned ? '' : ' (key not saved here, remove and ask for a new request)'), 'Remove', function () {
+        row(friends, name + (f.pinned ? '' : ' (key not saved here, remove and ask for a new request)') + ' – fingerprint', 'Remove', function () {
           api('POST', '/shares/api/friend/remove', { serverBaseUrl: f.serverBaseUrl, friendshipId: f.friendshipId }).then(function (r2) {
             if (r2.ok) { say('Friend removed.', false); refresh(); } else { say(message(r2, 'Removing failed.'), true); }
           });
-        });
+        }, [], f.fingerprint);
       });
       $('no-friends').hidden = (data.friends || []).length > 0;
       $('unavailable').textContent = (data.unavailable || []).length > 0
