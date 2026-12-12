@@ -1,3 +1,9 @@
+## [3.5.0](https://github.com/improvemess/habits-mcp-server/compare/v3.4.0...v3.5.0) (2026-12-12)
+
+### Features
+
+* guide the /friend setup in steps and update the page by itself ([#60](https://github.com/improvemess/habits-mcp-server/issues/60)) ([84d26f9](https://github.com/improvemess/habits-mcp-server/commit/84d26f9dfa00c838403d77275a9777405fe2d1d6)), closes [#49](https://github.com/improvemess/habits-mcp-server/issues/49)
+
 ## [3.4.0](https://github.com/improvemess/habits-mcp-server/compare/v3.3.0...v3.4.0) (2026-12-12)
 
 ### Features
