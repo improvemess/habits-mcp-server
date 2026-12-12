@@ -4,6 +4,7 @@ import {
   FriendApiError,
   parseFriendLink,
   ShareIdentityService,
+  ShareSyncError,
   type ShareSyncService,
 } from '@improvemess/lib-habits-share';
 import { createApp } from '../app.js';
@@ -165,7 +166,7 @@ describe('GET /friend', () => {
     expect(res.headers['content-security-policy']).toMatch(/default-src 'none'/);
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.headers['referrer-policy']).toBe('no-referrer');
-    expect(res.text).toContain('value="https://habits.improvemess.com"');
+    expect(res.text).toContain('value="https://uhabits.oliverlorenz.com"');
     expect(res.text).not.toMatch(/<script[^>]+src=/);
     expect(res.text).not.toContain('innerHTML');
     expect(res.text).toContain('operator');
@@ -277,6 +278,33 @@ describe('friends API', () => {
     const res = await post(rejected.app, s2, 'link', { serverBaseUrl: SERVER });
     expect(res.status).toBe(502);
     expect((res.body as { error: string }).error).toBe('identity_identity_limit');
+  });
+
+  it('says that a habits-server cannot be reached', async () => {
+    const down = setup({
+      registerIdentityOrFail: vi.fn(() =>
+        Promise.reject(new ShareSyncError('Could not reach SECRET', new Error('ECONNREFUSED'))),
+      ),
+    });
+    const s = await login(down.app);
+    const registration = await post(down.app, s, 'link', { serverBaseUrl: SERVER });
+    expect(registration.status).toBe(502);
+    expect((registration.body as { message: string }).message).toContain('could not be reached');
+
+    const unresolved = await post(down.app, s, 'link', {
+      serverBaseUrl: 'https://127.0.0.1',
+    });
+    expect(unresolved.status).toBe(400);
+    expect((unresolved.body as { message: string }).message).toContain('could not be reached');
+
+    const ctx = setup();
+    const s2 = await login(ctx.app);
+    await createLink(ctx, s2);
+    ctx.fns['createFriendCodeOrFail']?.mockRejectedValueOnce(new ShareSyncError('SECRET'));
+    const again = await post(ctx.app, s2, 'link', { serverBaseUrl: SERVER });
+    expect(again.status).toBe(502);
+    expect((again.body as { message: string }).message).toContain('could not be reached');
+    expect(again.text).not.toContain('SECRET');
   });
 
   it('lists pending requests with a locally recomputed fingerprint and the active friends', async () => {

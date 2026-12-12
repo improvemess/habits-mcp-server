@@ -1,3 +1,4 @@
+import { ShareSyncError } from '@improvemess/lib-habits-share';
 import type { Response, Router } from 'express';
 import {
   IdentityGoneError,
@@ -29,13 +30,22 @@ interface ApiError {
 
 function mapFriendError(error: unknown): ApiError {
   if (error instanceof UnsafeShareHostError) {
-    return { status: 400, error: 'unsafe_host', message: 'This habits-server is not allowed.' };
+    // One message for "unknown" and "internal" hosts: it must not tell which names resolve here.
+    return {
+      status: 400,
+      error: 'unsafe_host',
+      message:
+        error.reason === 'host-not-allowed'
+          ? 'This server does not connect to that habits-server.'
+          : 'The habits-server could not be reached or is not allowed. Check the address.',
+    };
   }
   if (error instanceof InvalidIdentityServerError) {
     return {
       status: 400,
       error: 'invalid_server',
-      message: 'Enter the address of a habits-server, for example https://habits.improvemess.com.',
+      message:
+        'Enter the address of a habits-server, for example https://uhabits.oliverlorenz.com.',
     };
   }
   if (error instanceof IdentityRegistrationError) {
@@ -44,7 +54,7 @@ function mapFriendError(error: unknown): ApiError {
       error: `identity_${error.reason.replace('-', '_')}`,
       message:
         error.reason === 'unreachable'
-          ? 'The habits-server could not be reached or refused the registration. Try again later.'
+          ? 'The habits-server could not be reached or refused the registration. Check the address and try again later.'
           : 'The habits-server did not accept this identity. Try again later.',
     };
   }
@@ -76,6 +86,14 @@ function mapFriendError(error: unknown): ApiError {
       status: 502,
       error: 'friend_server',
       message: 'The habits-server did not accept the request or could not be reached.',
+    };
+  }
+  if (error instanceof ShareSyncError) {
+    // Signing in with an existing identity failed: network error or an unexpected answer.
+    return {
+      status: 502,
+      error: 'friend_server',
+      message: 'The habits-server could not be reached. Try again later.',
     };
   }
   if (error instanceof VaultLimitError) {

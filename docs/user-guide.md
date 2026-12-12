@@ -82,7 +82,7 @@ Habits app, once. Afterwards you share habits to it like to any other friend. No
 and no share key ever passes through a chat.
 
 1. Open `<instance>/friend` in your browser and sign in with your connect code.
-2. Pick the habits-server your friends use (the default is `https://habits.improvemess.com`; a
+2. Pick the habits-server your friends use (the default is `https://uhabits.oliverlorenz.com`; a
    friend on another habits-server needs a separate link for that server) and press **Create
    friends link**. You get a link, a QR code and a **fingerprint** (60 digits).
 3. Open the link on your phone or scan the QR code. The Habits app shows the fingerprint of the
