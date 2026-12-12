@@ -94,7 +94,13 @@ input[type=text]{width:100%;box-sizing:border-box;padding:.5rem;font:inherit}
 button{padding:.5rem 1rem;font:inherit;margin-top:.5rem}
 input[type=password]{width:100%;box-sizing:border-box;padding:.5rem;font:inherit}
 ul.shares{padding:0;list-style:none}
-ul.shares li{display:flex;justify-content:space-between;align-items:center;gap:1rem;border-bottom:1px solid #ddd;padding:.4rem 0}
+ul.shares li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1rem;border-bottom:1px solid #ddd;padding:.4rem 0}
+ul.shares .info{flex:1 1 18rem;min-width:0;overflow-wrap:anywhere}
+ul.shares .actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+ul.shares .actions button{margin-top:0}
+ul.shares .ack{flex-basis:100%}
+code.fingerprint{display:block;overflow-wrap:normal}
+#identities{overflow-wrap:anywhere}
 [hidden]{display:none!important}
 .status{min-height:1.5rem}
 :focus-visible{outline:3px solid #1a5fb4;outline-offset:2px}

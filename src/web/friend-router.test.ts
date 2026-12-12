@@ -159,6 +159,13 @@ describe('GET /friend', () => {
     expect(text).toContain("if (p.get('kind') === 'mcp') { q.set('kind', 'mcp'); }");
   });
 
+  it('labels the fingerprint checkbox visibly', async () => {
+    const { app } = setup();
+    const { text } = await request(app).get('/friend').expect(200);
+    expect(text).toContain('I compared this fingerprint with the app, it is identical.');
+    expect(text).toContain('ackLabel.appendChild(ack);');
+  });
+
   it('serves a hardened, script-light page with the default server', async () => {
     const { app } = setup();
     const res = await request(app).get('/friend').expect(200);
