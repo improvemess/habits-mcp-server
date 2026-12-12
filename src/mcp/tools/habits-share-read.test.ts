@@ -20,7 +20,11 @@ import type { ShareEntry } from '../../vault/share-entry.js';
 import { MemoryVaultStore } from '../../vault/memory-vault-store.js';
 
 type Identity = ReturnType<typeof newVaultIdentity>;
-type ToolResult = { content: { text: string }[]; isError?: boolean };
+type ToolResult = {
+  content: { text: string }[];
+  isError?: boolean;
+  _meta?: Record<string, unknown>;
+};
 
 const SECRET_TOKEN = 'reader-token-SECRET';
 const SECRET_KEY = 'share-key-SECRET';
@@ -555,6 +559,16 @@ describe('habits_share_get_entries by name and friend', () => {
     );
   });
 
+  it('carries the card data next to the text, without ids or secrets', async () => {
+    const { result } = await ask({ habit: 'a', from: '2026-12-01', to: '2026-12-02' });
+    const card = result._meta?.['habits/card'];
+    expect(card).toMatchObject({ name: 'Running', friend: 'Anna', ended: false });
+    // The weeks before the asked period stay on the card.
+    expect(JSON.stringify(card)).toContain('"date":"2026-11-30","kind":"partial","value":"4"');
+    expect(JSON.stringify(card)).not.toContain(key.toString('base64url'));
+    expect(JSON.stringify(card)).not.toMatch(/"a"|fr-anna|habits\.example|1{60}/);
+  });
+
   it('returns the candidates if several habits match', async () => {
     const same = await ask({ habit: 'Running' });
     expect(same.result.isError).toBeUndefined();
@@ -584,5 +598,33 @@ describe('habits_share_get_entries by name and friend', () => {
     const { result, text } = await ask({ habit: 'a', from: '2026-12-07', to: '2026-12-01' });
     expect(result.isError).toBe(true);
     expect(text).toContain('is after "to"');
+  });
+});
+
+describe('habit card', () => {
+  type App = Awaited<ReturnType<typeof setup>>['app'];
+  const rpc = async (app: App, auth: string, method: string, params: object) => {
+    const res = await request(app)
+      .post('/mcp')
+      .set('Authorization', auth)
+      .set('Accept', 'application/json, text/event-stream')
+      .send({ jsonrpc: '2.0', id: 1, method, params });
+    const data = res.text.split('\n').find((line) => line.startsWith('data: '));
+    return JSON.parse(data === undefined ? res.text : data.slice(6)) as {
+      result: Record<string, unknown>;
+    };
+  };
+
+  it('is announced by the entries tool and served as an MCP App', async () => {
+    const { app, auth } = await setup([], fakeOverview({}).service);
+    const listed = await rpc(app, auth, 'tools/list', {});
+    const tools = listed.result['tools'] as { name: string; _meta?: object }[];
+    expect(tools.find((t) => t.name === 'habits_share_get_entries')?._meta).toMatchObject({
+      ui: { resourceUri: 'ui://habits/habit-card.html' },
+    });
+    const read = await rpc(app, auth, 'resources/read', { uri: 'ui://habits/habit-card.html' });
+    expect(read.result['contents']).toMatchObject([
+      { mimeType: 'text/html;profile=mcp-app', text: expect.stringContaining('ui/initialize') },
+    ]);
   });
 });

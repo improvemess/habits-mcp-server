@@ -12,6 +12,8 @@ import {
   type ShareConfig,
 } from '@improvemess/lib-habits-share';
 import { findHabit, type HabitSearch } from '../../habits/find-habit.js';
+import { CARD_META_KEY, habitCard } from '../apps/card-data.js';
+import { CARD_TOOL_META, registerHabitCard } from '../apps/habit-card.js';
 import { redactSecrets, toShareConfigs, type HabitDetails } from '../../habits/overview.js';
 import { SCOPE_MANAGE, SCOPE_READ } from '../../oauth/scopes.js';
 import { openVault, VaultDecryptError, type VaultLimits } from '../../vault/seal.js';
@@ -204,6 +206,8 @@ export function registerReadTools(
     limits?: VaultLimits;
   },
 ): void {
+  registerHabitCard(server);
+
   server.registerTool(
     'habits_share_list',
     {
@@ -284,6 +288,7 @@ export function registerReadTools(
         fields: fieldsInput,
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
+      _meta: CARD_TOOL_META,
     },
     async ({ habit, friend, from, to, fields }) => {
       requireMcpScope(SCOPE_READ);
@@ -329,7 +334,11 @@ export function registerReadTools(
       if (result === undefined) {
         return text(UNKNOWN_HABIT, true);
       }
+      const { metadata } = result;
       return {
+        ...(metadata === undefined
+          ? {}
+          : { _meta: { [CARD_META_KEY]: habitCard(result, metadata, Date.now(), to) } }),
         content: [
           { type: 'text' as const, text: summaryTable(result) },
           { type: 'text' as const, text: toTsv(result.entries, fields ?? DEFAULT_ENTRY_FIELDS) },

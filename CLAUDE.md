@@ -84,6 +84,10 @@ empty = any public host) is parsed into `config.allowedShareHosts`. See
   merged tools keep their old name in [aliases.ts](src/mcp/tools/aliases.ts). Tool texts use the
   words of the design's `WORDS.md` (no "grant" or "stale key"); shared ones are in
   [wording.ts](src/mcp/tools/wording.ts).
+- The habit card ([src/mcp/apps/](src/mcp/apps), MCP Apps) is a self-contained page without
+  dependencies (the official SDK needs the MCP SDK v2). Its data goes into the result's `_meta`,
+  not `structuredContent`: some clients give the model that instead of the text answer. It never
+  contains ids, keys, tokens or fingerprints.
   `createApp({ syncService, shareHostOptions })` injects the `ShareSyncService` and SSRF options.
 - The web pages: the consent page and `/friend` ([src/web/](src/web)). `/friend` is static HTML per
   view ([page.ts](src/web/friend/page.ts)) plus a nonced client script
@@ -102,7 +106,7 @@ empty = any public host) is parsed into `config.allowedShareHosts`. See
   issue friends links and confirm requests. This server is always the issuer of the emoji
   verification (habits-server `docs/link-less-sharing.md` 3.8): the record is stored before the link
   gets `sas=1`, and locked (`src/friends/verification-store.ts`) before anything is revealed;
-   `InboxService` (`src/inbox/`) applies grants at the start of read tools (throttled, only with
+  `InboxService` (`src/inbox/`) applies grants at the start of read tools (throttled, only with
   `habits-share:manage`).
   See `docs/mcp-as-friend.md`.
 - Tests get a bearer for any vault identity with `bearer(identity?, scopes?)` from
