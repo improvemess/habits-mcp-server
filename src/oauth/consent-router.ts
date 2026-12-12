@@ -4,13 +4,9 @@ import { rateLimit } from 'express-rate-limit';
 import { parseConnectCode } from '../connect-code/connect-code.js';
 import { deriveFromConnectCode } from '../vault/derive.js';
 import { openConsentRequest, type ConsentClaims } from './consent-request.js';
-import {
-  GENERIC_CODE_ERROR,
-  readConsentCookie,
-  renderConsentPage,
-  renderMessagePage,
-  renderPrivacyPage,
-} from './consent-page.js';
+import { readConsentCookie, renderConsentPage, type ConsentView } from './consent-page.js';
+import { renderMessagePage, renderPrivacyPage } from '../web/pages/message-page.js';
+import { texts } from '../web/i18n/language.js';
 import type { HabitsOAuthProvider } from './provider.js';
 
 function field(req: Request, name: string): string {
@@ -37,12 +33,7 @@ function redirectTo(claims: ConsentClaims, params: Record<string, string>): stri
 }
 
 function invalidRequest(res: Response): void {
-  renderMessagePage(
-    res,
-    400,
-    'Request expired',
-    'This authorization request is invalid or has expired. Go back to the app and start again.',
-  );
+  renderMessagePage(res, 400, 'requestExpired');
 }
 
 /** The consent form target (POST /authorize/consent) plus the privacy page. */
@@ -60,7 +51,7 @@ export function createConsentRouter(provider: HabitsOAuthProvider): Router {
       limit: 30,
       standardHeaders: true,
       legacyHeaders: false,
-      message: 'Too many attempts, try again later.',
+      message: (req: Request): string => texts(req).api.rateLimited,
     }),
     express.urlencoded({ extended: false, limit: '16kb' }),
   );
@@ -73,12 +64,7 @@ export function createConsentRouter(provider: HabitsOAuthProvider): Router {
     }
     const cookie = readConsentCookie(req.headers.cookie);
     if (cookie === undefined || !sameSecret(cookie, claims.csrf)) {
-      renderMessagePage(
-        res,
-        403,
-        'Request rejected',
-        'The request could not be verified. Go back to the app and start again.',
-      );
+      renderMessagePage(res, 403, 'requestRejected');
       return;
     }
 
@@ -89,7 +75,7 @@ export function createConsentRouter(provider: HabitsOAuthProvider): Router {
       return;
     }
 
-    const view = (error: string): void =>
+    const view = (error: ConsentView['error']): void =>
       renderConsentPage(
         res.status(400),
         {
@@ -105,7 +91,7 @@ export function createConsentRouter(provider: HabitsOAuthProvider): Router {
     let input: string;
     if (mode === 'create') {
       if (field(req, 'confirm') !== 'yes') {
-        view('Please confirm that you have stored the connect code.');
+        view('confirmMissing');
         return;
       }
       input = claims.newCode;
@@ -120,7 +106,7 @@ export function createConsentRouter(provider: HabitsOAuthProvider): Router {
     // reveal whether a blob exists (a fresh code legitimately has an empty vault).
     const bytes = parseConnectCode(input);
     if (bytes === undefined) {
-      view(GENERIC_CODE_ERROR);
+      view('codeError');
       return;
     }
     const code = provider.completeConsent(claims, deriveFromConnectCode(bytes));

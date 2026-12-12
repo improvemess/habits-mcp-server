@@ -159,10 +159,10 @@ describe('GET /friend', () => {
     expect(text).toContain("if (p.get('kind') === 'mcp') { q.set('kind', 'mcp'); }");
   });
 
-  it('labels the fingerprint checkbox visibly', async () => {
+  it('labels the safety number checkbox visibly', async () => {
     const { app } = setup();
     const { text } = await request(app).get('/friend').expect(200);
-    expect(text).toContain('I compared this fingerprint with the app, it is identical.');
+    expect(text).toContain('I compared this safety number with the app, it is identical.');
     expect(text).toContain('ackLabel.appendChild(ack);');
   });
 
@@ -176,7 +176,7 @@ describe('GET /friend', () => {
     expect(res.text).toContain('value="https://uhabits.oliverlorenz.com"');
     expect(res.text).not.toMatch(/<script[^>]+src=/);
     expect(res.text).not.toContain('innerHTML');
-    expect(res.text).toContain('operator');
+    expect(res.text).toContain('the people who run it');
   });
 });
 

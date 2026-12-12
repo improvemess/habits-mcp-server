@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { readSession, type WebSession } from './session.js';
+import { texts } from './i18n/language.js';
 
 const WINDOW_MS = 15 * 60 * 1000;
 
@@ -26,7 +27,10 @@ export function limiter(limit: number, onlyReads?: boolean): ReturnType<typeof r
     limit,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { error: 'rate_limited', message: 'Too many attempts, try again later.' },
+    message: (req: Request): object => ({
+      error: 'rate_limited',
+      message: texts(req).api.rateLimited,
+    }),
   });
 }
 
@@ -44,7 +48,7 @@ export function noStore(_req: Request, res: Response, next: NextFunction): void 
  */
 export function requireJson(req: Request, res: Response, next: NextFunction): void {
   if (req.is('application/json') === false || req.is('application/json') === null) {
-    res.status(415).json({ error: 'bad_request', message: 'Send JSON.' });
+    res.status(415).json({ error: 'bad_request', message: texts(req).api.notJson });
     return;
   }
   next();
@@ -53,7 +57,7 @@ export function requireJson(req: Request, res: Response, next: NextFunction): vo
 export async function authed(req: Request, res: Response): Promise<WebSession | undefined> {
   const session = await readSession(req);
   if (session === undefined) {
-    res.status(401).json({ error: 'unauthenticated', message: 'Sign in with your connect code.' });
+    res.status(401).json({ error: 'unauthenticated', message: texts(req).api.unauthenticated });
   }
   return session;
 }
@@ -65,7 +69,7 @@ export async function authedWithCsrf(req: Request, res: Response): Promise<WebSe
   }
   const token = req.headers['x-csrf-token'];
   if (typeof token !== 'string' || !sameSecret(token, session.csrf)) {
-    res.status(403).json({ error: 'csrf', message: 'The request could not be verified.' });
+    res.status(403).json({ error: 'csrf', message: texts(req).api.csrf });
     return undefined;
   }
   return session;

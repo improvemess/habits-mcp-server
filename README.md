@@ -117,6 +117,10 @@ Design notes:
 
 ## The web page
 
+All pages share one design (light and dark after the system setting, usable from 320 px) and come
+in English or German, chosen from `Accept-Language`. They load nothing external; styles and
+scripts carry the CSP nonce.
+
 `<PUBLIC_BASE_URL>/friend` is the only web page besides the OAuth consent page: create a friends
 link, confirm and remove friends, list and remove shares and delete all your data.
 
