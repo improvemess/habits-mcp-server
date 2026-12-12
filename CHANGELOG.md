@@ -1,3 +1,9 @@
+## [3.0.1](https://github.com/improvemess/habits-mcp-server/compare/v3.0.0...v3.0.1) (2026-12-12)
+
+### Bug Fixes
+
+* use an existing default habits-server and explain unreachable servers ([#54](https://github.com/improvemess/habits-mcp-server/issues/54)) ([186df85](https://github.com/improvemess/habits-mcp-server/commit/186df858dd77f36ac4f820bf6080c726f73b8ee8))
+
 ## [3.0.0](https://github.com/improvemess/habits-mcp-server/compare/v2.0.0...v3.0.0) (2026-12-12)
 
 ### ⚠ BREAKING CHANGES
