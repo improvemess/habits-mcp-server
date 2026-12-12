@@ -1,5 +1,4 @@
 import 'dotenv/config';
-import { DEFAULT_ADD_SHARE_MAX_PER_HOUR } from './shares/add-share-rate-limit.js';
 import { parseAllowedShareHosts } from './security/allowed-hosts.js';
 import { DEFAULT_MAX_BLOB_BYTES, DEFAULT_MAX_SHARES } from './vault/seal.js';
 
@@ -41,7 +40,7 @@ const publicBaseUrl = parsePublicBaseUrl(requireEnv('PUBLIC_BASE_URL'));
 
 export const config = {
   port: parseInt(process.env['PORT'] ?? '3000', 10),
-  /** Host names that invite links may point to; empty = any public host. */
+  /** habits-server host names that may be contacted; empty = any public host. */
   allowedShareHosts: parseAllowedShareHosts(process.env['ALLOWED_SHARE_HOSTS']),
   /** Source of the HKDF-derived key that encrypts every token this server issues. */
   jwtSecret: requireEnv('JWT_SECRET'),
@@ -59,8 +58,6 @@ export const config = {
   maxSharesPerBlob: intFromEnv('MAX_SHARES_PER_BLOB', DEFAULT_MAX_SHARES, 1),
   /** Largest sealed vault in bytes. */
   maxBlobBytes: intFromEnv('MAX_BLOB_BYTES', DEFAULT_MAX_BLOB_BYTES, 1024),
-  /** `add_share` attempts per vault and hour (MCP tool and web API together). */
-  addShareMaxPerHour: intFromEnv('ADD_SHARE_MAX_PER_HOUR', DEFAULT_ADD_SHARE_MAX_PER_HOUR, 1),
   /** Vaults unused for this many days are deleted; 0 disables the cleanup. */
   blobRetentionDays: intFromEnv('BLOB_RETENTION_DAYS', 365, 0),
   /** Hours between cleanup runs. */

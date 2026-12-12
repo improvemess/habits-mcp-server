@@ -6,7 +6,7 @@ the software; the operator may add to it. Ask the operator who they are and how 
 
 ## Who can see what
 
-- **You** decide which shares (invite links from friends) you add.
+- **You** decide which friends you connect and which habits you share with this server.
 - **The operator** can read the shared habits in plain text while a request of yours is
   processed, because the server holds the share keys in memory for that moment. The operator
   could also change the software. This is the nature of the service ("friend model").
@@ -17,40 +17,41 @@ the software; the operator may add to it. Ask the operator who they are and how 
   grant to this identity and when it signs in. It does not learn share keys: grants are sealed to
   the identity key, which only you (and, while a request runs, the operator) can open.
 - **The AI provider and client** you connect (for example Claude) receive the data the assistant
-  reads for you and the text you type, including an invite link if you paste it into the chat.
+  reads for you and the text you type.
   Their own privacy terms apply.
 
-**End-to-end encryption is unchanged by the friends path.** habits-server stays blind and never
-sees a share key in the clear. What changes is only how the key arrives (sealed to this server's
-identity instead of in an invite link) and that habits-server knows the friend graph. The operator
+**Shares arrive only through the friends path; end-to-end encryption holds.** habits-server stays blind and never
+sees a share key in the clear. The key arrives sealed to this server's identity, and
+habits-server knows the friend graph. The operator
 can still read your habits while a request is processed.
 
 ## Data processed
 
-| Data                              | Purpose                             | Where, how long                                                                         |
-| --------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------- |
-| Encrypted list of shares          | Remember which shares you added     | One file per user in the data directory, encrypted, until deleted or expired            |
-| Id derived from the connect code  | Name of that file                   | Same file name                                                                          |
-| Access and refresh tokens         | Keep a client signed in             | Held by your client only; the server keeps no copy. Expire after 1 hour / 30 days       |
-| Authorization codes               | Complete the sign-in                | Server memory, 5 minutes, then discarded                                                |
-| Web session for the add page      | Keep you signed in on `/shares/add` | An encrypted cookie in your browser, 15 minutes                                         |
-| Identity keys (friends path)      | Receive grants as a friend          | Inside the encrypted list: private and public keys of one identity per habits-server    |
-| Pinned friends (friends path)     | Verify who sends you grants         | Inside the encrypted list: the public keys and fingerprint of each friend, a label      |
-| Friend sessions and pending lists | Confirm requests, fetch grants      | Server memory only, a few minutes; the page asks habits-server each time                |
-| Habit data of your shares         | Answer your request                 | Server memory while the request is processed; not written to disk                       |
-| Access logs                       | Operation, abuse defence            | Method, path without query, status, time and client address, as the operator keeps them |
+| Data                              | Purpose                         | Where, how long                                                                         |
+| --------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------- |
+| Encrypted list of shares          | Remember which shares you added | One file per user in the data directory, encrypted, until deleted or expired            |
+| Id derived from the connect code  | Name of that file               | Same file name                                                                          |
+| Access and refresh tokens         | Keep a client signed in         | Held by your client only; the server keeps no copy. Expire after 1 hour / 30 days       |
+| Authorization codes               | Complete the sign-in            | Server memory, 5 minutes, then discarded                                                |
+| Web session for the friends page  | Keep you signed in on `/friend` | An encrypted cookie in your browser, 15 minutes                                         |
+| Identity keys (friends path)      | Receive grants as a friend      | Inside the encrypted list: private and public keys of one identity per habits-server    |
+| Pinned friends (friends path)     | Verify who sends you grants     | Inside the encrypted list: the public keys and fingerprint of each friend, a label      |
+| Friend sessions and pending lists | Confirm requests, fetch grants  | Server memory only, a few minutes; the page asks habits-server each time                |
+| Habit data of your shares         | Answer your request             | Server memory while the request is processed; not written to disk                       |
+| Access logs                       | Operation, abuse defence        | Method, path without query, status, time and client address, as the operator keeps them |
 
 The list of shares contains for each share: the label you chose, the habits-server address, the
 share key, a reader token and the date added.
 
 If you use the friends path, the list also holds the private key of this server's identity for
 you (one per habits-server) and the pinned public keys of your friends. A share that arrived as a
-grant is stored like an invite share: label, share key, reader token.
+grant is stored with label, share key and reader token. Shares that an earlier version added from
+invite links are stored the same way.
 
 **Not stored:** the connect code, the key that decrypts your list (it is only inside your
-tokens), the habit data, invite links, conversations.
+tokens), the habit data, conversations.
 
-Invite links, share keys, connect codes and tokens are never written to logs or error messages.
+Share keys, connect codes and tokens are never written to logs or error messages.
 
 ## Legal basis and recipients
 
@@ -72,17 +73,17 @@ responses to your connected client. There is no analytics and no advertising.
 
 ## Your rights and deletion
 
-- **Access and overview:** the web page `/shares/add` lists your shares (label, host, date), never
+- **Access and overview:** the web page `/friend` lists your shares (label, host, date), never
   keys or tokens.
-- **Removal of shares and friends:** remove shares on `/shares/add` or with the `remove_share`
-  tool, and friends on `/friend`.
+- **Removal of shares and friends:** remove shares on `/friend` or with the `remove_share` tool,
+  and friends on `/friend`.
 - **Deletion of everything:** use the deletion function of your instance if it offers one (it
   first ends your friendships and removes the identity key on the habits-server), or ask
   the operator to delete your data. Because the server stores no identity, the file can only be
   found with your connect code. If you no longer have the connect code the file cannot be
   attributed to you and will be removed by the retention rule, if the operator uses one.
 - **Revoking access to a habit:** ask the friend who shared it to stop sharing in the Improvemess
-  Habits app. Invite links are single use and expire after 7 days. Friends links expire after 24
+  Habits app. Friends links expire after 24
   hours and can be used once.
 - For other questions and complaints contact the operator of your instance.
 

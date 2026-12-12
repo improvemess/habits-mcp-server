@@ -62,7 +62,6 @@ describe('limits and retention', () => {
     for (const name of [
       'MAX_SHARES_PER_BLOB',
       'MAX_BLOB_BYTES',
-      'ADD_SHARE_MAX_PER_HOUR',
       'BLOB_RETENTION_DAYS',
       'CLEANUP_INTERVAL_HOURS',
     ]) {
@@ -71,7 +70,6 @@ describe('limits and retention', () => {
     const config = await loadConfig();
     expect(config.maxSharesPerBlob).toBe(50);
     expect(config.maxBlobBytes).toBe(131072);
-    expect(config.addShareMaxPerHour).toBe(10);
     expect(config.blobRetentionDays).toBe(365);
     expect(config.cleanupIntervalHours).toBe(24);
   });
@@ -79,14 +77,12 @@ describe('limits and retention', () => {
   it('reads the environment and allows 0 days to disable the cleanup', async () => {
     vi.stubEnv('MAX_SHARES_PER_BLOB', '5');
     vi.stubEnv('MAX_BLOB_BYTES', '2048');
-    vi.stubEnv('ADD_SHARE_MAX_PER_HOUR', '3');
     vi.stubEnv('BLOB_RETENTION_DAYS', '0');
     vi.stubEnv('CLEANUP_INTERVAL_HOURS', '6');
     const config = await loadConfig();
     expect(config).toMatchObject({
       maxSharesPerBlob: 5,
       maxBlobBytes: 2048,
-      addShareMaxPerHour: 3,
       blobRetentionDays: 0,
       cleanupIntervalHours: 6,
     });
@@ -95,7 +91,6 @@ describe('limits and retention', () => {
   it.each([
     ['MAX_SHARES_PER_BLOB', '0'],
     ['MAX_BLOB_BYTES', '10'],
-    ['ADD_SHARE_MAX_PER_HOUR', 'abc'],
     ['BLOB_RETENTION_DAYS', '-1'],
     ['CLEANUP_INTERVAL_HOURS', '1.5'],
   ])('rejects invalid %s=%s', async (name, value) => {

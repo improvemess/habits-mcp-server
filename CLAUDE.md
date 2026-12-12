@@ -31,13 +31,15 @@ domain.
 - **No user database.** A random 128-bit connect code (shown once) is turned via HKDF into
   `blobId` + `blobKey`. The server stores only `blobId` + the AES-256-GCM ciphertext of the user's
   `ShareEntry[]`; `blobKey` lives only inside the user's OAuth tokens (JWE).
-- **Never log** invite URLs, share keys, connect codes or tokens, and never put them in error
-  messages.
+- **Never log** share keys, connect codes or tokens, and never put them in error messages.
+- Shares are added **only** by grants from friends (`InboxService`). There are no invite links;
+  do not add a tool, page or endpoint that redeems them. Entries with `source: 'invite'` from
+  earlier versions must stay readable and removable.
 - Limits and retention come from `config.ts` env vars (`MAX_SHARES_PER_BLOB`, `MAX_BLOB_BYTES`,
-  `ADD_SHARE_MAX_PER_HOUR`, `BLOB_RETENTION_DAYS`, `CLEANUP_INTERVAL_HOURS`); `createApp()` takes
-  `limits` and `addShareLimiter` for tests. Every cap must be checked **before** the invite is
-  redeemed. Anything that reads or writes a vault must `touch` it (retention cleanup in
-  `src/vault/cleanup.ts`, started from `index.ts`, not from `createApp`).
+  `BLOB_RETENTION_DAYS`, `CLEANUP_INTERVAL_HOURS`); `createApp()` takes `limits` for tests. Every
+  cap must be checked **before** a grant is redeemed. Anything that reads or writes a vault must
+  `touch` it (retention cleanup in `src/vault/cleanup.ts`, started from `index.ts`, not from
+  `createApp`).
 - Users can delete their vault (`delete_all_shares` tool, `DELETE /shares/api/blob`). OAuth clients
   are deliberately not capped (stateless registration); see `docs/threat-model.md`.
 - `src/logging.test.ts` drives every route and tool with sentinel secrets; when you add a route or
@@ -46,12 +48,12 @@ domain.
   (`src/vault/vault-document.ts`). v1 (`{ shares }`, envelope byte 1) is read as v2 and always written
   back as v2; unknown versions fail closed. Use `updateVault` to change identities/friends and
   `updateShares` to change only shares.
-- Redeeming an invite is the irreversible step: decrypt the blob first, then redeem, then write.
+- Redeeming a grant is the irreversible step: decrypt the blob first, then redeem, then write.
 
 ### Outbound requests (SSRF guard)
 
 All requests to habits-servers must go through `createSafeFetch` from `src/security/` (pass it
-as `fetchImpl` to `ShareSyncService.createInstance`), and invite hosts are checked with
+as `fetchImpl` to `ShareSyncService.createInstance`), and habits-server hosts are checked with
 `assertSafeShareHost`. Errors are `UnsafeShareHostError` (typed `reason`, message never contains
 paths, queries or fragments). `ALLOWED_SHARE_HOSTS` (comma-separated, `*.example.com` allowed,
 empty = any public host) is parsed into `config.allowedShareHosts`. See
@@ -73,18 +75,18 @@ empty = any public host) is parsed into `config.allowedShareHosts`. See
   `requireMcpScope(scope)` and `requireMcpBlob()` -> `{ blobId, blobKey }`. Add tools in
   [src/mcp/tools/index.ts](src/mcp/tools/index.ts) (`registerTools(server, deps)`).
 - Share management lives in [src/shares/share-management.ts](src/shares/share-management.ts)
-  (`ShareManagementService`: `addShare`, `removeShare`, `listShares`, typed errors), independent of
-  transport; the MCP tools are in [src/mcp/tools/share-management.ts](src/mcp/tools/share-management.ts)
-  (`add_share`/`remove_share` need `habits-share:manage`, `list_shares` read or manage).
+  (`ShareManagementService`: `removeShare`, `listShares`, `deleteAll`, typed errors), independent
+  of transport; the MCP tools are in
+  [src/mcp/tools/share-management.ts](src/mcp/tools/share-management.ts) (`remove_share` and
+  `delete_all_shares` need `habits-share:manage`, `list_shares` read or manage).
   `createApp({ syncService, shareHostOptions })` injects the `ShareSyncService` and SSRF options.
-- The web page to add shares ([src/web/](src/web)) is fragment-safe: the inline script reads
-  `location.hash` and calls `history.replaceState` before any `fetch` (a test pins that order).
-  Session = JWE cookie (`session` token purpose, 15 min, blobId + blobKey + csrf), CSRF = JSON-only +
-  `X-CSRF-Token` double submit. Reuses `applyPageSecurity`/`layout` from the consent page; the
-  only page with a script. API errors map the typed `ShareManagementService` errors to statuses.
+- The web pages: the consent page and `/friend` ([src/web/](src/web)), the only page with a script.
+  Session = JWE cookie (`session` token purpose, 15 min, blobId + blobKey + csrf), CSRF =
+  JSON-only + `X-CSRF-Token` double submit. Reuses `applyPageSecurity`/`layout` from the consent
+  page.
 - Link-less sharing: `IdentityService` (`src/identity/`) registers and signs in the vault's device
   identity per habits-server; `FriendService` (`src/friends/`) and the `/friend` page
-  (`src/web/friend-*.ts`, API under `/shares/api/friend/*`) issue friends links and confirm
+  (`src/web/friend-*.ts`, router in `src/web/shares-router.ts`, API under `/shares/api/*`) issue friends links and confirm
   requests; `InboxService` (`src/inbox/`) applies grants at the start of read tools (throttled).
   See `docs/mcp-as-friend.md`.
 - Tests get a bearer for any vault identity with `bearer(identity?, scopes?)` from

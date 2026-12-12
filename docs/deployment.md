@@ -115,9 +115,9 @@ No `ports:` entry is needed here: Traefik reaches the container over the shared 
 ## Reverse proxy
 
 - **TLS is required.** The server speaks plain http; the proxy terminates TLS. Tokens, connect
-  codes and invite links must never travel unencrypted.
+  codes and friends sessions must never travel unencrypted.
 - Forward the `Host` header unchanged and pass `/mcp`, `/authorize`, `/token`, `/register`,
-  `/shares/*`, `/.well-known/*` and `/health` through. Do not cache responses.
+  `/friend`, `/shares/api/*`, `/.well-known/*` and `/health` through. Do not cache responses.
 - Set `TRUST_PROXY` to the number of proxies in front of the container (usually `1`). Rate limits
   are applied per client address; with `0` all clients behind the proxy would share one address,
   and with a value that is too high clients could spoof their address.

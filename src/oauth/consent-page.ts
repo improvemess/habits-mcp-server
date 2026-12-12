@@ -114,8 +114,9 @@ Improvemess Habits sync server cannot: it only ever sees ciphertext.</p>
 <p><strong>What is stored.</strong> Only an encrypted list of your shares, under an id derived from
 your connect code. The connect code itself, the key and your habits are not stored; the key lives
 only inside your access tokens. <a href="/docs/privacy">More details</a>.</p>
-<p>You can also add shares without the chat on the <a href="/shares/add">add-share page</a>, so
-the key never passes through a conversation.</p>`;
+<p>Friends share habits with this server after you added it as a friend in the Habits app with a
+friends link from the <a href="/friend">friends page</a>. No share key passes through a
+conversation.</p>`;
 
 export interface ConsentView {
   clientName: string | undefined;
@@ -200,7 +201,7 @@ ${TRUST_STATEMENT}
 <li>Your connect code is generated in the browser request and shown once; it is never logged or
 stored.</li>
 <li>Stored on the server: a random-looking id derived from the code, and the encrypted list of
-your shares (invite credentials). Nothing else.</li>
+your shares (share keys and reader tokens). Nothing else.</li>
 <li>Not stored: the connect code, the decryption key, your habits, your tokens.</li>
 <li>While you use a connected app, the key travels inside your access token; the server decrypts
 shares only to answer a request.</li>

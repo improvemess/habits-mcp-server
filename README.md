@@ -3,18 +3,19 @@
 Multi-tenant remote MCP server (OAuth) for reading end-to-end encrypted
 [Improvemess Habits](https://github.com/improvemess/habits) shares.
 
-A user connects Claude.ai (or any MCP client) to one public instance via OAuth and adds the shares
-(invite links) that friends gave them. Each user sees only the shares they added.
+A user connects Claude.ai (or any MCP client) to one public instance via OAuth and adds this
+server as a friend in the Habits app. Friends' shares arrive as grants; each user sees only what
+was shared with them. Invite links are not supported.
 
 ## Documentation
 
-- [User guide](docs/user-guide.md): connect Claude.ai or Claude Code, the connect code, add and
-  remove shares.
+- [User guide](docs/user-guide.md): connect Claude.ai or Claude Code, the connect code, the friends
+  link and removing shares.
 - [Privacy statement](docs/privacy.md): what is stored, retention and deletion.
 - [Deployment](docs/deployment.md): Docker with a persistent volume, reverse proxy, backups,
   secret rotation.
 - [Threat model](docs/threat-model.md).
-- [The MCP server as a friend](docs/mcp-as-friend.md): proposal for link-less sharing with a friends link.
+- [The MCP server as a friend](docs/mcp-as-friend.md): link-less sharing with a friends link.
 
 ## Architecture and trust model
 
@@ -31,21 +32,15 @@ A user connects Claude.ai (or any MCP client) to one public instance via OAuth a
 
 | Tool                | Scope                               | Purpose                                                                 |
 | ------------------- | ----------------------------------- | ----------------------------------------------------------------------- |
-| `add_share`         | `habits-share:manage`               | Redeem an invite link; adds the share, or updates it if already listed  |
 | `remove_share`      | `habits-share:manage`               | Remove a share by share id or exact label                               |
 | `list_shares`       | `habits-share:read` or `...:manage` | List share id, label, habits-server host and date added                 |
 | `delete_all_shares` | `habits-share:manage`               | Delete your whole share list from the server (`confirm: true` required) |
 
-`add_share` order: parse the link, check the host (SSRF guard), decrypt your share list, check the
-share cap, redeem the invite, write the list. If the redeemed share is already in your list (for
-example after the sharer rotated its key), the entry is **updated** (key, reader token, server and
-date; the label is kept unless you give a new name) instead of rejected, and an update never counts
-against the share cap. This is safe because only someone holding a fresh invite from the sharer can
-do it, and only in their own list; end-to-end encryption does not change. A wrong connect code therefore never burns an
-invite. If saving fails after the redeem, the invite is used up and the sharer must create a new
-one; the error says so. Keys and reader tokens are never returned or logged. **Pasting an invite
-link into the chat sends its share key to the LLM provider**; the tool description points to the
-web page `/shares/add` as the safer path.
+There is no tool that adds shares. Open `<PUBLIC_BASE_URL>/friend`, connect the Habits app once
+with a friends link and share habits to this server; the grants are redeemed at the start of the
+next tool call (see [The MCP server as a friend](docs/mcp-as-friend.md)). Keys and reader tokens
+are never returned or logged. Shares that an earlier version added from invite links can still be
+read and removed.
 
 ### Read tools
 
@@ -69,12 +64,10 @@ host) to restrict an instance to known habits-servers. See the
 
 ### Limits, privacy and data deletion
 
-- `add_share` is limited to `ADD_SHARE_MAX_PER_HOUR` attempts per vault and hour (default 10),
-  for the tool and the web page together. A vault holds at most `MAX_SHARES_PER_BLOB` shares
-  (default 50) and `MAX_BLOB_BYTES` bytes (default 131072). Caps are checked before an invite is
-  redeemed, so hitting one never burns an invite.
+- A vault holds at most `MAX_SHARES_PER_BLOB` shares (default 50) and `MAX_BLOB_BYTES` bytes
+  (default 131072). Caps are checked before a grant is redeemed.
 - **Delete your data:** call the `delete_all_shares` tool with `confirm: true`, or sign in on
-  `/shares/add` and use "Delete all my data" (a warning and a confirmation checkbox guard it).
+  `/friend` and use "Delete all my data" (a warning and a confirmation checkbox guard it).
   The vault file with all share keys and reader tokens is removed; existing tokens then simply see
   an empty list. This cannot be undone. If this server is registered as a friend on a
   habits-server, the friendships and the device key are removed there first (best effort; the
@@ -122,16 +115,11 @@ Design notes:
 - A wrong or malformed connect code always yields the same generic error; the vault is not
   consulted, so the page never reveals whether a vault exists.
 
-## Web page to add shares
+## The web page
 
-`<PUBLIC_BASE_URL>/shares/add` adds an invite link without passing its key through a chat (the
-key sits in the invite's `#k=` fragment, which browsers never send to a server).
+`<PUBLIC_BASE_URL>/friend` is the only web page besides the OAuth consent page: create a friends
+link, confirm and remove friends, list and remove shares and delete all your data.
 
-- **Deep link** (for the Habits app): `<PUBLIC_BASE_URL>/shares/add#<invite-url>`, where
-  `<invite-url>` is the complete invite link including its own `#k=...&v=1`. A percent-encoded
-  form and `#invite=<url-encoded invite url>` are also accepted. An inline script (CSP nonce)
-  reads the fragment, removes it at once with `history.replaceState`, and keeps it only in a
-  JavaScript variable (never in storage or the DOM) until the user is signed in.
 - **Sign in** with the connect code. The server derives the vault and sets a 15 minute session: an
   encrypted JWE (own HKDF key) with `blobId` and `blobKey` in an `HttpOnly`, `SameSite=Strict`
   cookie (`Secure` over https, path `/shares`). Wrong or malformed codes give the identical
@@ -143,31 +131,28 @@ key sits in the invite's `#k=` fragment, which browsers never send to a server).
   `frame-ancestors 'none'`), `Referrer-Policy: no-referrer`, `Cache-Control: no-store`,
   `X-Frame-Options: DENY`. Login (10 per 15 minutes) and write requests (30) are rate limited.
 - **API** (`/shares/api/*`): `POST login`, `POST logout`, `GET session`, `GET shares`,
-  `POST shares` (`inviteUrl`, `displayName?`; answers `{share, outcome}` with 201 for `added`, 200 for `updated`), `DELETE shares/:shareId`, `DELETE blob` (body
-  `{"confirm": true}`; deletes the whole vault and ends the session). Errors: rate limited 429,
-  consumed or expired invite 410 (ask the sharer for a new one), unsafe host or invalid invite
-  400, share limit 422, saved-after-redeem failure 500 (the invite is used up, ask for a new one).
-  The list shows label, server host and date, never keys or tokens.
+  `DELETE shares/:shareId`, `DELETE blob` (body `{"confirm": true}`; deletes the whole vault and
+  ends the session) and the `friend/*` endpoints. The list shows label, server host and date,
+  never keys or tokens.
 
 ## Configuration
 
 Copy `.env.example` to `.env`.
 
-| Variable                 | Required | Description                                                                        |
-| ------------------------ | -------- | ---------------------------------------------------------------------------------- |
-| `JWT_SECRET`             | yes      | Source of the key that encrypts all tokens (HKDF)                                  |
-| `PUBLIC_BASE_URL`        | yes      | Public origin, e.g. `https://habits-mcp.example.com` (https, or http on localhost) |
-| `DATA_DIR`               | no       | Directory for the encrypted vault files (default `./data`)                         |
-| `PORT`                   | no       | Listen port (default `3000`)                                                       |
-| `TRUST_PROXY`            | no       | Number of reverse proxies in front (default `0`), for per-client rate limits       |
-| `ALLOWED_SHARE_HOSTS`    | no       | Comma-separated habits-server hosts invites may point to (empty = any public host) |
-| `MAX_SHARES_PER_BLOB`    | no       | Most shares per vault (default `50`)                                               |
-| `MAX_BLOB_BYTES`         | no       | Largest sealed vault in bytes (default `131072`)                                   |
-| `ADD_SHARE_MAX_PER_HOUR` | no       | `add_share` attempts per vault and hour (default `10`)                             |
-| `BLOB_RETENTION_DAYS`    | no       | Delete vaults unused this many days (default `365`, `0` disables)                  |
-| `CLEANUP_INTERVAL_HOURS` | no       | Hours between cleanup runs (default `24`)                                          |
-| `INBOX_THROTTLE_SECONDS` | no       | Minimum seconds between two inbox runs per vault (default `60`)                    |
-| `DEFAULT_HABITS_SERVER`  | no       | habits-server pre-filled on `/friend` (default `https://habits.improvemess.com`)   |
+| Variable                 | Required | Description                                                                         |
+| ------------------------ | -------- | ----------------------------------------------------------------------------------- |
+| `JWT_SECRET`             | yes      | Source of the key that encrypts all tokens (HKDF)                                   |
+| `PUBLIC_BASE_URL`        | yes      | Public origin, e.g. `https://habits-mcp.example.com` (https, or http on localhost)  |
+| `DATA_DIR`               | no       | Directory for the encrypted vault files (default `./data`)                          |
+| `PORT`                   | no       | Listen port (default `3000`)                                                        |
+| `TRUST_PROXY`            | no       | Number of reverse proxies in front (default `0`), for per-client rate limits        |
+| `ALLOWED_SHARE_HOSTS`    | no       | Comma-separated habits-server hosts that may be contacted (empty = any public host) |
+| `MAX_SHARES_PER_BLOB`    | no       | Most shares per vault (default `50`)                                                |
+| `MAX_BLOB_BYTES`         | no       | Largest sealed vault in bytes (default `131072`)                                    |
+| `BLOB_RETENTION_DAYS`    | no       | Delete vaults unused this many days (default `365`, `0` disables)                   |
+| `CLEANUP_INTERVAL_HOURS` | no       | Hours between cleanup runs (default `24`)                                           |
+| `INBOX_THROTTLE_SECONDS` | no       | Minimum seconds between two inbox runs per vault (default `60`)                     |
+| `DEFAULT_HABITS_SERVER`  | no       | habits-server pre-filled on `/friend` (default `https://habits.improvemess.com`)    |
 
 The Docker image sets `DATA_DIR=/data` and declares it a volume; see [Deployment](docs/deployment.md).
 

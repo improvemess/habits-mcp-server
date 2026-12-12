@@ -10,8 +10,9 @@ Friends can share habits with you from the Improvemess Habits app. This server l
 assistant such as Claude read those shared habits for you: "How is Anna doing with her running
 habit this week?"
 
-You connect your assistant to the instance once and add the shares (invite links) your friends
-gave you. Each user sees only the shares they added themselves.
+You connect your assistant to the instance once and add the instance as a friend in the Habits
+app. Then you share habits to it. Each user sees only what was shared with their own connection.
+Invite links are not supported.
 
 ## The trust model, plainly
 
@@ -70,13 +71,13 @@ which also asks everyone to reconnect). Your shares are not affected by that.
 ### If you lose the connect code
 
 There is no recovery, by design: nobody, including the operator, can open your list of shares
-without the code. Create a new code and add your shares again with **new invite links** from your
-friends. The old, orphaned list stays unreachable until the operator's retention period removes
+without the code. Create a new code, connect the app again with a new friends link and have the
+habits shared again. The old, orphaned list stays unreachable until the operator's retention period removes
 it.
 
-## Connect once as a friend (recommended)
+## Connect once as a friend
 
-Instead of one invite link per habit you can add this server as a **friend** in the Improvemess
+This is the only way to get habits to this server: add it as a **friend** in the Improvemess
 Habits app, once. Afterwards you share habits to it like to any other friend. No link per habit,
 and no share key ever passes through a chat.
 
@@ -112,35 +113,21 @@ Create a new connect code, create a new friends link and ask your friends to sha
 identity and friendships expire on the habits-server by themselves (after 12 months of not being
 used there). Deleting your data yourself, with the code still at hand, cleans them up at once.
 
-## Add shares by invite link
+## Shares added from invite links
 
-An invite link gives access to **one habit** that a friend shares. Links are **single use** and
-**expire after 7 days**. If a link was already used or is too old, ask your friend for a new one.
-
-There are three ways to add a share. Prefer the first two, or better the friends path above.
-
-1. **Web page.** Open `<instance>/shares/add`, sign in with your connect code, paste the invite
-   link and give it a label. The key inside the link (the part after `#k=`) stays in your browser
-   and is sent only to the instance, never to a chat.
-2. **From the app.** In the Improvemess Habits app choose "Share with Claude / MCP" on a share
-   you received. The app opens the web page above with the link already filled in.
-3. **In the chat** with the `add_share` tool. **Warning:** if you paste an invite link into the
-   chat, its key is sent to the AI provider and may be stored in your conversation history. Use
-   the web page instead whenever you can.
-
-**Key rotated or share renewed?** If your friend rotated the share key, the old one stops
-working. Redeem the new invite link for the same share the same way: the existing entry is
-**updated** with the new key (you see "Share updated with the new key."), it keeps its label unless
-you give a new name, and it does not count as an extra share.
-
-After adding, ask the assistant to list your shares, or just ask about the habit.
+Earlier versions could add a share from an invite link. That is no longer supported. Shares added
+that way stay readable and can be removed. If such a share stops working (for example with status
+`stale-key` after a key rotation), connect as a friend as described above, have the habit shared
+again and remove the old entry if it is still listed. The "Share with Claude / MCP" button of
+current app versions still creates an invite link and opens a page that no longer exists; use the
+friends link instead.
 
 ## Remove shares
 
-On the web page `<instance>/shares/add` use the remove button next to a share, or ask the
-assistant to remove a share with the `remove_share` tool (by share id or exact label). Removing
-a share deletes its key and reader token from your list on the instance. To revoke the access
-altogether, ask your friend to stop sharing in the Habits app.
+On the web page `<instance>/friend` use the remove button next to a share, or ask the assistant to
+remove a share with the `remove_share` tool (by share id or exact label). Removing a share deletes
+its key and reader token from your list on the instance. To revoke the access altogether, ask your
+friend to stop sharing in the Habits app.
 
 ## What is stored, and for how long
 

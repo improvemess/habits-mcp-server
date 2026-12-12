@@ -1,18 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
-import { type HabitOverviewService, type ShareSyncService } from '@improvemess/lib-habits-share';
+import { type HabitOverviewService } from '@improvemess/lib-habits-share';
 import { createApp } from './app.js';
 import { bearer, newVaultIdentity } from './__tests__/auth.js';
 import { generateConnectCode, parseConnectCode } from './connect-code/connect-code.js';
 import { SCOPE_MANAGE, SCOPE_READ } from './oauth/scopes.js';
-import { AddShareRateLimiter } from './shares/add-share-rate-limit.js';
 import { deriveFromConnectCode } from './vault/derive.js';
 import { MemoryVaultStore } from './vault/memory-vault-store.js';
 import { sealShares } from './vault/seal.js';
 import type { ShareEntry } from './vault/share-entry.js';
 import { updateShares } from './vault/update-shares.js';
-
-const INVITE = (n: number): string => `https://habits.example.com/invite/CODE${n}#k=KEY${n}&v=1`;
 
 function entry(shareId: string): ShareEntry {
   return {
@@ -28,25 +25,17 @@ function entry(shareId: string): ShareEntry {
 function setup(options: Partial<Parameters<typeof createApp>[0]> = {}): {
   app: ReturnType<typeof createApp>;
   store: MemoryVaultStore;
-  redeem: ReturnType<typeof vi.fn>;
 } {
   const store = new MemoryVaultStore();
-  let n = 0;
-  const redeem = vi.fn().mockImplementation(() => {
-    n++;
-    return Promise.resolve({ shareId: `share-${n}`, readerToken: `tok-${n}` });
-  });
   const app = createApp({
     vaultStore: store,
-    syncService: { redeemInviteOrFail: redeem } as unknown as ShareSyncService,
-    shareHostOptions: { resolver: () => Promise.resolve(['93.184.216.34']) },
     habitOverview: {
       listShares: vi.fn().mockResolvedValue([]),
       getEntries: vi.fn().mockResolvedValue(undefined),
     } as unknown as HabitOverviewService,
     ...options,
   });
-  return { app, store, redeem };
+  return { app, store };
 }
 
 async function tool(
@@ -82,67 +71,7 @@ async function login(
   return { cookie, csrf: (res.body as { csrf: string }).csrf, blob };
 }
 
-describe('add_share rate limit', () => {
-  it('limits the MCP tool per vault and leaves other vaults alone', async () => {
-    const { app, redeem } = setup({ addShareLimiter: new AddShareRateLimiter({ max: 2 }) });
-    const a = await bearer(newVaultIdentity());
-    expect((await tool(app, a, 'add_share', { inviteUrl: INVITE(1) })).isError).toBe(false);
-    expect((await tool(app, a, 'add_share', { inviteUrl: INVITE(2) })).isError).toBe(false);
-    const limited = await tool(app, a, 'add_share', { inviteUrl: INVITE(3) });
-    expect(limited.isError).toBe(true);
-    expect(limited.text).toContain('Too many attempts');
-    expect(redeem).toHaveBeenCalledTimes(2);
-    expect((await tool(app, await bearer(), 'add_share', { inviteUrl: INVITE(4) })).isError).toBe(
-      false,
-    );
-  });
-
-  it('limits the web API with 429 and shares the budget with the tool', async () => {
-    const { app, redeem } = setup({ addShareLimiter: new AddShareRateLimiter({ max: 1 }) });
-    const s = await login(app);
-    const token = await bearer(s.blob);
-    expect((await tool(app, token, 'add_share', { inviteUrl: INVITE(1) })).isError).toBe(false);
-    const res = await request(app)
-      .post('/shares/api/shares')
-      .set('Cookie', s.cookie)
-      .set('X-CSRF-Token', s.csrf)
-      .send({ inviteUrl: INVITE(2) })
-      .expect(429);
-    expect((res.body as { error: string }).error).toBe('rate_limited');
-    expect(redeem).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not count links that do not even parse', async () => {
-    const { app } = setup({ addShareLimiter: new AddShareRateLimiter({ max: 1 }) });
-    const auth = await bearer();
-    for (let i = 0; i < 3; i++) {
-      expect((await tool(app, auth, 'add_share', { inviteUrl: 'nope' })).text).toContain(
-        'not valid',
-      );
-    }
-    expect((await tool(app, auth, 'add_share', { inviteUrl: INVITE(1) })).isError).toBe(false);
-  });
-});
-
 describe('configurable vault limits', () => {
-  it('enforces maxShares from the app options in tool and web API', async () => {
-    const { app, store, redeem } = setup({ limits: { maxShares: 2 } });
-    const id = newVaultIdentity();
-    await updateShares(store, id.blobId, id.blobKey, () => [entry('a'), entry('b')]);
-    const out = await tool(app, await bearer(id), 'add_share', { inviteUrl: INVITE(1) });
-    expect(out.text).toContain('At most 2');
-    const s = await login(app);
-    await updateShares(store, s.blob.blobId, s.blob.blobKey, () => [entry('a'), entry('b')]);
-    const res = await request(app)
-      .post('/shares/api/shares')
-      .set('Cookie', s.cookie)
-      .set('X-CSRF-Token', s.csrf)
-      .send({ inviteUrl: INVITE(2) })
-      .expect(422);
-    expect((res.body as { message: string }).message).toContain('at most 2');
-    expect(redeem).not.toHaveBeenCalled();
-  });
-
   it('enforces maxBytes and still lets the read tools open a vault above the old default', async () => {
     const { app, store } = setup({ limits: { maxBytes: 200_000 } });
     const id = newVaultIdentity();
@@ -156,27 +85,6 @@ describe('configurable vault limits', () => {
     expect(out.text).toContain('s39');
     const read = await tool(app, await bearer(id), 'habits_share_list', {});
     expect(read.text).not.toContain('could not be decrypted');
-  });
-
-  it('refuses to grow a vault past maxBytes before redeeming', async () => {
-    const { app, redeem } = setup({ limits: { maxBytes: 100 } });
-    const out = await tool(app, await bearer(), 'add_share', { inviteUrl: INVITE(1) });
-    expect(out.isError).toBe(true);
-    expect(out.text).toContain('full');
-    expect(redeem).not.toHaveBeenCalled();
-  });
-
-  it('answers 422 in the web API and does not redeem when the vault is full', async () => {
-    const { app, redeem } = setup({ limits: { maxBytes: 100 } });
-    const s = await login(app);
-    const res = await request(app)
-      .post('/shares/api/shares')
-      .set('Cookie', s.cookie)
-      .set('X-CSRF-Token', s.csrf)
-      .send({ inviteUrl: INVITE(1) })
-      .expect(422);
-    expect((res.body as { error: string }).error).toBe('vault_full');
-    expect(redeem).not.toHaveBeenCalled();
   });
 });
 
@@ -218,7 +126,7 @@ describe('delete_all_shares', () => {
     const out = await tool(app, auth, 'delete_all_shares', { confirm: true });
     expect(out.isError).toBe(false);
     expect(await store.get(id.blobId)).toBeUndefined();
-    expect((await tool(app, auth, 'list_shares', {})).text).toBe('No shares yet.');
+    expect((await tool(app, auth, 'list_shares', {})).text).toContain('No shares yet.');
   });
 
   it('does nothing without confirm=true', async () => {
@@ -269,7 +177,9 @@ describe('DELETE /shares/api/blob', () => {
     expect(res.body).toEqual({ deleted: true });
     expect(String(res.headers['set-cookie'])).toContain('1970');
     expect(await store.get(s.blob.blobId)).toBeUndefined();
-    expect((await tool(app, await bearer(s.blob), 'list_shares', {})).text).toBe('No shares yet.');
+    expect((await tool(app, await bearer(s.blob), 'list_shares', {})).text).toContain(
+      'No shares yet.',
+    );
   });
 
   it('needs a session, a CSRF token, JSON and an explicit confirmation', async () => {
@@ -309,7 +219,7 @@ describe('DELETE /shares/api/blob', () => {
 
   it('shows a clear warning and a confirmation step on the page', async () => {
     const { app } = setup();
-    const res = await request(app).get('/shares/add').expect(200);
+    const res = await request(app).get('/friend').expect(200);
     expect(res.text).toContain('this cannot be undone');
     expect(res.text).toContain('id="delete-ack"');
     expect(res.text).toContain('id="delete-button" type="submit" disabled');
