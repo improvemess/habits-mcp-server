@@ -1,3 +1,15 @@
+## [2.0.0](https://github.com/improvemess/habits-mcp-server/compare/v1.9.0...v2.0.0) (2026-12-12)
+
+### ⚠ BREAKING CHANGES
+
+* the add_share tool, the /shares/add page, POST /shares/api/shares and
+  ADD_SHARE_MAX_PER_HOUR are removed. Add this server as a friend via /friend instead. Listing and
+  removing shares and deleting all data moved to /friend; existing invite shares keep working.
+
+### Features
+
+* remove invite links, friends grants are the only way to add shares ([#41](https://github.com/improvemess/habits-mcp-server/issues/41)) ([d5f1220](https://github.com/improvemess/habits-mcp-server/commit/d5f1220f674ce5796ae9db6879ebadc61c1939a0))
+
 ## [1.9.0](https://github.com/improvemess/habits-mcp-server/compare/v1.8.0...v1.9.0) (2026-12-11)
 
 * document the friends path in the threat model, user guide and privacy statement ([#40](https://github.com/improvemess/habits-mcp-server/issues/40)) ([b4b68ab](https://github.com/improvemess/habits-mcp-server/commit/b4b68abc0a98139d2996e33d51ebe876a57efd73))
