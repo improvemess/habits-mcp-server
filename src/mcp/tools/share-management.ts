@@ -3,18 +3,7 @@ import { McpError } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { config } from '../../config.js';
 import { SCOPE_MANAGE, SCOPE_READ } from '../../oauth/scopes.js';
-import { AddShareRateLimitError } from '../../shares/add-share-rate-limit.js';
-import { UnsafeShareHostError } from '../../security/unsafe-share-host-error.js';
-import {
-  AmbiguousShareError,
-  InvalidInviteError,
-  InviteConsumedError,
-  InviteExpiredError,
-  PersistFailedAfterRedeemError,
-  ShareLimitError,
-  ShareServerError,
-  UnknownShareError,
-} from '../../shares/share-management.js';
+import { AmbiguousShareError, UnknownShareError } from '../../shares/share-management.js';
 import { VaultDecryptError, VaultLimitError } from '../../vault/seal.js';
 import { requireMcpBlob, requireMcpScope } from '../auth-context.js';
 import { describeDeregistration } from '../../identity/describe-deregistration.js';
@@ -31,20 +20,9 @@ function text(value: string, isError = false): ToolResult {
   return { content: [{ type: 'text', text: value }], ...(isError ? { isError: true } : {}) };
 }
 
-/** User-facing message for an expected failure. Never includes the invite URL, key or tokens. */
+/** User-facing message for an expected failure. Never includes keys or tokens. */
 function describeError(error: unknown): string {
-  if (
-    error instanceof InvalidInviteError ||
-    error instanceof InviteConsumedError ||
-    error instanceof InviteExpiredError ||
-    error instanceof ShareLimitError ||
-    error instanceof ShareServerError ||
-    error instanceof PersistFailedAfterRedeemError ||
-    error instanceof UnknownShareError ||
-    error instanceof AmbiguousShareError ||
-    error instanceof AddShareRateLimitError ||
-    error instanceof UnsafeShareHostError
-  ) {
+  if (error instanceof UnknownShareError || error instanceof AmbiguousShareError) {
     return error.message;
   }
   if (error instanceof VaultDecryptError) {
@@ -75,47 +53,12 @@ function requireReadOrManage(): void {
   }
 }
 
-/** `add_share`, `remove_share`, `list_shares` and `delete_all_shares`. */
+/** `remove_share`, `list_shares` and `delete_all_shares`. Shares are added by grants from friends. */
 export function registerShareManagementTools(server: McpServer, deps: ToolDeps): void {
-  const addPage = new URL('/shares/add', config.publicBaseUrl).toString();
-
-  server.registerTool(
-    'add_share',
-    {
-      description:
-        'Add a habit share from an invite link that a friend gave you. ' +
-        'WARNING: the invite link contains the share key. Pasting it into this chat sends the key ' +
-        'to the LLM provider. The safer way is to add the share on the web page ' +
-        `${addPage} (the key then never passes through the chat). ` +
-        'If the share is already in your list, the invite updates it with the new key (for example after the sharer rotated it). An invite link can be redeemed only once; if saving fails afterwards the sharer must ' +
-        'create a new invite. Requires the habits-share:manage scope.',
-      inputSchema: {
-        inviteUrl: z
-          .string()
-          .min(1)
-          .max(2000)
-          .describe('The invite link, including the #k=... part'),
-        displayName: z
-          .string()
-          .min(1)
-          .max(100)
-          .optional()
-          .describe('Name for this share, shown to the sharer and used as its label'),
-      },
-    },
-    ({ inviteUrl, displayName }) =>
-      guarded(async () => {
-        requireMcpScope(SCOPE_MANAGE);
-        const { share, outcome } = await deps.shares.addShare(
-          requireMcpBlob(),
-          inviteUrl,
-          displayName,
-        );
-        return outcome === 'updated'
-          ? `Share updated with the new key. The label was kept unless you gave a new name.\n${JSON.stringify(share)}`
-          : `Share added.\n${JSON.stringify(share)}`;
-      }),
-  );
+  const friendPage = new URL('/friend', config.publicBaseUrl).toString();
+  const howToAdd =
+    'To get shares, add this server as a friend in the Improvemess Habits app with a friends ' +
+    `link from ${friendPage} and share habits to it.`;
 
   server.registerTool(
     'remove_share',
@@ -141,8 +84,8 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
       description:
         'Permanently delete your whole share list from this server: every share key and reader ' +
         'token it holds. If this server is registered as a friend on a habits-server, its device ' +
-        'key and friendships are removed there first. This cannot be undone; you would have to ask your friends for new invite ' +
-        'links. Your connect code and tokens keep working but find an empty list. You must pass ' +
+        'key and friendships are removed there first. This cannot be undone; your friends would have to share their habits with this server ' +
+        'again. Your connect code and tokens keep working but find an empty list. You must pass ' +
         'confirm=true. Requires the habits-share:manage scope.',
       inputSchema: {
         confirm: z.boolean().describe('Must be true to confirm the irreversible deletion'),
@@ -167,7 +110,8 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
     {
       description:
         'List your shares: share id, label, habits-server host and when it was added. Never ' +
-        'shows keys or tokens. Requires the habits-share:read or habits-share:manage scope.',
+        `shows keys or tokens. ${howToAdd} Requires the habits-share:read or ` +
+        'habits-share:manage scope.',
       inputSchema: {},
     },
     () =>
@@ -176,7 +120,7 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
         const blob = requireMcpBlob();
         const notice = await inboxNotice(deps.inbox, blob);
         const shares = await deps.shares.listShares(blob);
-        const list = shares.length === 0 ? 'No shares yet.' : JSON.stringify(shares);
+        const list = shares.length === 0 ? `No shares yet. ${howToAdd}` : JSON.stringify(shares);
         return notice === undefined ? list : `${notice}\n${list}`;
       }),
   );

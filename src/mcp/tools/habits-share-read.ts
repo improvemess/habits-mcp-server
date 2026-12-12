@@ -10,6 +10,7 @@ import {
   type HabitOverviewService,
   type ShareConfig,
 } from '@improvemess/lib-habits-share';
+import { config } from '../../config.js';
 import { redactSecrets, toShareConfig } from '../../habits/overview.js';
 import { SCOPE_READ } from '../../oauth/scopes.js';
 import { openShares, VaultDecryptError, type VaultLimits } from '../../vault/seal.js';
@@ -28,8 +29,10 @@ const DEFAULT_LIST_FIELDS: (keyof HabitListItem)[] = [
 ];
 const ADVICE_REVOKED =
   'Access to this share was removed by the sharer. Remove the share with remove_share.';
+const FRIEND_PAGE = new URL('/friend', config.publicBaseUrl).toString();
 const ADVICE_STALE_KEY =
-  'The share key is outdated or the reader access expired. Ask the sharer to share the habit with you again.';
+  'The share key is outdated or the reader access expired. Ask the sharer to share the habit ' +
+  `with this server again, as a friend (friends link: ${FRIEND_PAGE}).`;
 
 type Mapped = { status: string; advice: string };
 
@@ -102,7 +105,8 @@ export function registerReadTools(
     'habits_share_list',
     {
       description:
-        'List the habits of every share you added, with a status summary (TSV). A share that cannot be read is listed with status "error"; "revoked" means the sharer removed your access (remove the share), "stale-key" means the key or reader access is outdated (ask the sharer to share again). The list is empty until you add shares (add_share tool or the web page).',
+        'List the habits of every share shared with you, with a status summary (TSV). A share that cannot be read is listed with status "error"; "revoked" means the sharer removed your access (remove the share), "stale-key" means the key or reader access is outdated (ask the sharer to share again). The list is empty until a friend shares a habit with this server: add it as a friend in the Improvemess Habits app with a friends link from ' +
+        `${FRIEND_PAGE}.`,
       inputSchema: { fields: fieldsInput },
     },
     async ({ fields }) => {

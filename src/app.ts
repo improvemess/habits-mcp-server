@@ -13,7 +13,6 @@ import { createConsentRouter } from './oauth/consent-router.js';
 import { HabitsOAuthProvider } from './oauth/provider.js';
 import { SUPPORTED_SCOPES } from './oauth/scopes.js';
 import { createHabitOverview } from './habits/overview.js';
-import { AddShareRateLimiter } from './shares/add-share-rate-limit.js';
 import type { VaultLimits } from './vault/seal.js';
 import { createSafeFetch, type SafeShareOptions } from './security/safe-fetch.js';
 import { ShareManagementService } from './shares/share-management.js';
@@ -27,7 +26,7 @@ import { createSharesRouter } from './web/shares-router.js';
 export interface AppOptions {
   vaultStore?: VaultStore;
   registerTools?: RegisterTools;
-  /** Talks to habits-servers (redeems invites). Defaults to one behind the SSRF-safe fetch. */
+  /** Talks to habits-servers (identities, friends, grants). Defaults to one behind the SSRF-safe fetch. */
   syncService?: ShareSyncService;
   /** SSRF guard options (allow-list, test resolver). Defaults to `ALLOWED_SHARE_HOSTS`. */
   shareHostOptions?: SafeShareOptions;
@@ -35,8 +34,6 @@ export interface AppOptions {
   habitOverview?: HabitOverviewService;
   /** Vault size and share-count limits. Defaults to `MAX_BLOB_BYTES` / `MAX_SHARES_PER_BLOB`. */
   limits?: VaultLimits;
-  /** `add_share` attempts per vault and window. Defaults to `ADD_SHARE_MAX_PER_HOUR` per hour. */
-  addShareLimiter?: AddShareRateLimiter;
 }
 
 // Never log query strings (OAuth state and PKCE values), the Referer header or share ids in paths.
@@ -69,10 +66,6 @@ export function createApp(options: AppOptions = {}): express.Application {
     beforeDelete: (blob): Promise<DeregistrationReport> => identities.deregisterAll(blob),
     vaultStore,
     limits,
-    addShareLimiter:
-      options.addShareLimiter ?? new AddShareRateLimiter({ max: config.addShareMaxPerHour }),
-    syncService,
-    hostOptions: shareHostOptions,
   });
   const friends = new FriendService({
     vaultStore,

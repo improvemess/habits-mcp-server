@@ -1,4 +1,7 @@
-/** How a share got into the vault: a pasted invite link or a grant from a friend. */
+/**
+ * How a share got into the vault: a grant from a friend, or `invite` (invite links are no longer
+ * supported, but such entries stay readable and removable).
+ */
 type ShareSource = 'invite' | 'grant';
 
 export interface ShareEntry {

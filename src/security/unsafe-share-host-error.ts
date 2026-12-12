@@ -13,7 +13,7 @@ export type UnsafeShareHostReason =
 
 /**
  * Thrown when an outbound share request is refused. The message carries the reason and at most the
- * host name; it never contains a path, query or fragment (invite URLs hold the share key in `#k=`).
+ * host name; it never contains a path, query or fragment (URLs can hold secrets).
  */
 export class UnsafeShareHostError extends Error {
   constructor(

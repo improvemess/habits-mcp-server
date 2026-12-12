@@ -213,7 +213,7 @@ describe('habits_share_list', () => {
       .set('Authorization', auth)
       .send({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
       .expect(200);
-    expect(res.text).toContain('add_share');
+    expect(res.text).toContain('http://localhost:3000/friend');
     expect(res.text).toContain('habits_share_get_entries');
   });
 
@@ -323,8 +323,8 @@ describe('habits_share_get_entries', () => {
 describe('habits_share_get_entries failures', () => {
   it.each([
     ['access-revoked', 'revoked', 'remove_share'],
-    ['stale-key', 'stale-key', 'share the habit with you again'],
-    ['reader-expired', 'stale-key', 'share the habit with you again'],
+    ['stale-key', 'stale-key', 'share the habit with this server again'],
+    ['reader-expired', 'stale-key', 'share the habit with this server again'],
   ] as const)('maps %s to status %s with advice', async (reason, status, advice) => {
     const { service } = fakeOverview({
       getEntries: () => {

@@ -9,7 +9,7 @@ and what it deliberately does not protect. It is the reference for the hardening
 | Asset                                     | Where it lives                                             | Why it matters                                  |
 | ----------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------- |
 | Habit data of a user's shares             | habits-server (ciphertext), server memory while processing | Personal and potentially sensitive              |
-| Share keys (`#k=` of invite links)        | Encrypted blob, memory while a request runs                | Anyone holding one can decrypt that share       |
+| Share keys (from grants)                  | Encrypted blob, memory while a request runs                | Anyone holding one can decrypt that share       |
 | Reader tokens issued by habits-server     | Encrypted blob                                             | Read access to the ciphertext of a share        |
 | Connect code (128 bit, shown once)        | Only with the user                                         | Derives `blobId` and `blobKey`                  |
 | `blobKey`                                 | Only inside the user's OAuth tokens (JWE)                  | Decrypts the user's blob                        |
@@ -28,8 +28,9 @@ and what it deliberately does not protect. It is the reference for the hardening
   [habits-share-server](https://github.com/improvemess/habits-share-server) themselves.
 - There is no user database. The server stores only `blobId` and ciphertext, so a copy of the
   storage alone reveals nothing without the per-user `blobKey`.
-- Redeeming an invite is irreversible, so the blob is decrypted first, then the invite is
-  redeemed, then the blob is written.
+- Shares arrive only as grants from confirmed friends; no share key passes through a chat, a form
+  or a URL of this server. Redeeming a grant is irreversible, so the blob is decrypted first, then
+  the grant is redeemed, then the blob is written.
 
 ## Actors and mitigations
 
@@ -37,8 +38,8 @@ and what it deliberately does not protect. It is the reference for the hardening
 
 Wants to use the instance to attack others, the operator's network, or exhaust resources.
 
-- **SSRF through an invite link.** The invite link names the habits-server the instance contacts.
-  The `src/security/` guard only allows https (plain http solely behind an explicit test/dev
+- **SSRF through a habits-server address.** The user names the habits-server on `/friend`, and
+  stored shares carry it. The `src/security/` guard only allows https (plain http solely behind an explicit test/dev
   option), resolves the host and rejects private, loopback, link-local, CGNAT, multicast,
   unique-local, reserved, IPv4-mapped IPv6, NAT64, 6to4 and metadata addresses (including IP
   literals and decimal/hex/octal forms, which are normalised by the URL parser). A single bad
@@ -50,19 +51,9 @@ Wants to use the instance to attack others, the operator's network, or exhaust r
 - **Resource exhaustion and abuse of OAuth endpoints.**
   - `/authorize`, `/authorize/consent`, `/token` and `/register` and the `/shares/api` login and
     write requests are rate limited per client IP (`TRUST_PROXY` must match the deployment).
-  - `add_share` (MCP tool and web API share one counter) is limited per vault:
-    `ADD_SHARE_MAX_PER_HOUR`, default 10, in memory. Every attempt whose link parses counts,
-    successful or not, because each one costs DNS and a request to a habits-server. Counters
-    reset on restart, which is acceptable because the limit only bounds abuse.
-  - **Update on redeem.** An invite for a share id already in the vault replaces that entry's key,
-    reader token, server URL and date (the label stays). This adds no new power: only someone
-    holding a fresh invite from the sharer can do it, only in their own vault, and
-    end-to-end encryption is unchanged (habits-server never sees the key). The share id is only
-    known after redeeming, so the pre-redeem cap check stays conservative; an update never counts
-    against the cap when the list is written.
   - Storage per vault is bounded by `MAX_SHARES_PER_BLOB` (default 50) and `MAX_BLOB_BYTES`
-    (default 131072). Both are checked before an invite is redeemed, so hitting a cap never burns
-    an invite. The number of vaults is bounded indirectly: creating one needs a write that passes
+    (default 131072). Both are checked before a grant is redeemed, so hitting a cap never burns
+    a grant. The number of vaults is bounded indirectly: creating one needs a write that passes
     the per-IP limits, each vault is at most 128 KiB by default and the retention cleanup removes
     unused ones.
   - **Registered OAuth clients are not capped, deliberately.** Client registration is stateless:
@@ -96,7 +87,7 @@ Controls the response to every request the instance makes for a share.
 - Can read habits and share keys while a request is processed, and can change the code. This is
   inherent to the friend model and is stated in the README and on the consent page.
 - Cannot read stored blobs at rest without the `blobKey`, which is never stored.
-- Logs must not reveal secrets: invite URLs, share keys, connect codes and tokens never go into log
+- Logs must not reveal secrets: share keys, connect codes and tokens never go into log
   lines or error messages. `UnsafeShareHostError` messages contain a reason and at most a host
   name, never a path, query or fragment. The access log prints the remote address, method, path
   without query string, status, size and user agent. It omits the query string (OAuth `state`, PKCE),
@@ -106,7 +97,7 @@ Controls the response to every request the instance makes for a share.
   counts only. A test (`src/logging.test.ts`) drives every route and tool with sentinel secrets and
   asserts that none of them appears in console or access-log output.
 - Data minimisation: users can delete their whole vault themselves (`delete_all_shares` tool with
-  `confirm: true`, or the "Delete all my data" section on `/shares/add`, which needs the session,
+  `confirm: true`, or the "Delete all my data" section on `/friend`, which needs the session,
   the CSRF token and an explicit confirmation). If this server was connected as a friend, both
   first end the friendships, decline pending requests and remove the device key on every
   habits-server (the user still holds `blobKey`, which the cleanup does not); this is best effort,
@@ -157,7 +148,7 @@ share key in the clear.
   the lib), so a hostile habits-server cannot make this server accept a grant from a key it chose.
 - **Metadata (friend graph).** habits-server learns that the identity of a user is friends with
   other persons, which shares they grant, and when the identity signs in (that is, when the user
-  uses a tool). Invites reveal less. The operator of this server can see the same while handling
+  uses a tool). The operator of this server can see the same while handling
   requests. The privacy statement says so.
 - **Orphaned identities.** A lost connect code or a vault removed by the retention cleanup leaves an
   identity and friendships on habits-server that nobody can use or deregister (no `blobKey`). They
@@ -191,22 +182,20 @@ share key in the clear.
   vault and, if the user adds shares again, a new one is created under the same connect code.
 - Deletion is a plain unlink of the vault file. Backups and copy-on-write file systems may keep
   old ciphertext; it stays useless without the `blobKey`, which is never stored.
-- The `add_share` counter is per process and in memory: with several instances the effective limit
-  is multiplied, and a restart resets it.
 - A habits-server that withholds grants, or an attacker who rewrites a friends link and the
   fingerprint in it together, is only caught by the user comparing fingerprints.
 - The in-memory request pipeline is not hardened against side channels on shared hosts.
 
 ## Status of issue 9
 
-| Item                                                              | Status                                                      |
-| ----------------------------------------------------------------- | ----------------------------------------------------------- |
-| SSRF guard, optional `ALLOWED_SHARE_HOSTS`                        | Mitigated                                                   |
-| Rate limits on `/authorize`, `/token`, `/register`, web API login | Mitigated (per IP)                                          |
-| Rate limit on `add_share` (tool and web API)                      | Mitigated (per vault, `ADD_SHARE_MAX_PER_HOUR`)             |
-| Limits for shares per blob and blob size                          | Mitigated (`MAX_SHARES_PER_BLOB`, `MAX_BLOB_BYTES`)         |
-| Limit on registered clients                                       | Not needed, see "Resource exhaustion" above                 |
-| Delete the own blob                                               | Mitigated (`delete_all_shares`, `DELETE /shares/api/blob`)  |
-| Automatic cleanup of unused blobs                                 | Mitigated (`BLOB_RETENTION_DAYS`, `CLEANUP_INTERVAL_HOURS`) |
-| Logging review (morgan, error handler)                            | Mitigated and covered by a sentinel test                    |
-| Friends path: identity at rest, key swap, metadata, orphans       | Described in "Link-less sharing"                            |
+| Item                                                              | Status                                                       |
+| ----------------------------------------------------------------- | ------------------------------------------------------------ |
+| SSRF guard, optional `ALLOWED_SHARE_HOSTS`                        | Mitigated                                                    |
+| Rate limits on `/authorize`, `/token`, `/register`, web API login | Mitigated (per IP)                                           |
+| Rate limit on adding shares                                       | Obsolete: invite redeeming was removed, grants are throttled |
+| Limits for shares per blob and blob size                          | Mitigated (`MAX_SHARES_PER_BLOB`, `MAX_BLOB_BYTES`)          |
+| Limit on registered clients                                       | Not needed, see "Resource exhaustion" above                  |
+| Delete the own blob                                               | Mitigated (`delete_all_shares`, `DELETE /shares/api/blob`)   |
+| Automatic cleanup of unused blobs                                 | Mitigated (`BLOB_RETENTION_DAYS`, `CLEANUP_INTERVAL_HOURS`)  |
+| Logging review (morgan, error handler)                            | Mitigated and covered by a sentinel test                     |
+| Friends path: identity at rest, key swap, metadata, orphans       | Described in "Link-less sharing"                             |

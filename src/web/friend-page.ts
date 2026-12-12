@@ -9,7 +9,8 @@ import { applyPageSecurity, escapeHtml, layout } from '../oauth/consent-page.js'
  *    reaches a log. It is never sent to this server and never checked here (the code lives on the
  *    habits-server).
  * 2. After signing in with the connect code: create a friends link and QR code, confirm or
- *    decline friend requests (after comparing the fingerprint) and remove friends.
+ *    decline friend requests (after comparing the fingerprint), remove friends, list and remove
+ *    shares and delete all data.
  *
  * Everything dynamic is set with textContent or DOM calls; the QR code is built with
  * createElementNS from a path the server computed, never from markup.
@@ -73,7 +74,7 @@ const SCRIPT = String.raw`(function () {
   function show(loggedIn) {
     $('login').hidden = loggedIn;
     $('manage').hidden = !loggedIn;
-    if (loggedIn) { $('manage-title').focus(); refresh(); } else { $('code').focus(); }
+    if (loggedIn) { $('manage-title').focus(); refresh(); loadShares(); } else { $('code').focus(); }
   }
 
   function drawQr(qr) {
@@ -116,6 +117,26 @@ const SCRIPT = String.raw`(function () {
     actions.appendChild(button);
     li.appendChild(actions);
     list.appendChild(li);
+  }
+
+  function loadShares() {
+    return api('GET', '/shares/api/shares').then(function (r) {
+      if (r.status === 401) { expired(); return; }
+      if (!r.ok) { say(message(r, 'The shares could not be loaded.'), true); return; }
+      var list = $('list');
+      list.textContent = '';
+      var shares = r.data.shares || [];
+      $('no-shares').hidden = shares.length > 0;
+      shares.forEach(function (share) {
+        var name = share.label || 'Unnamed share';
+        var added = share.addedAt ? new Date(share.addedAt).toLocaleDateString() : '';
+        row(list, name + ' – ' + share.serverHost + (added ? ' – added ' + added : ''), 'Remove', function () {
+          api('DELETE', '/shares/api/shares/' + encodeURIComponent(share.shareId)).then(function (r2) {
+            if (r2.ok) { say('Removed ' + name + '.', false); loadShares(); } else { say(message(r2, 'Removing failed.'), true); }
+          });
+        });
+      });
+    });
   }
 
   function refresh() {
@@ -211,13 +232,39 @@ const SCRIPT = String.raw`(function () {
     } else { $('link-text').select(); say('Press Ctrl+C to copy.', false); }
   });
 
-  $('refresh').addEventListener('click', function () { refresh(); });
+  $('refresh').addEventListener('click', function () { refresh(); loadShares(); });
+
+  $('delete-ack').addEventListener('change', function () {
+    $('delete-button').disabled = !$('delete-ack').checked;
+  });
+
+  $('delete-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    if (!$('delete-ack').checked) { return; }
+    $('delete-button').disabled = true;
+    say('Deleting...', false);
+    api('DELETE', '/shares/api/blob', { confirm: true }).then(function (r) {
+      $('delete-ack').checked = false;
+      if (r.ok) {
+        csrf = '';
+        $('list').textContent = '';
+        $('link-result').hidden = true;
+        $('link-text').value = '';
+        show(false);
+        var notes = r.data && Array.isArray(r.data.notes) ? r.data.notes.join(' ') : '';
+        say('All your shares were deleted from this server. ' + notes, false);
+      } else {
+        say(message(r, 'Deleting failed.'), true);
+      }
+    });
+  });
 
   $('logout').addEventListener('click', function () {
     api('POST', '/shares/api/logout').then(function () {
       csrf = '';
       $('link-result').hidden = true;
       $('link-text').value = '';
+      $('list').textContent = '';
       show(false);
       say('Signed out.', false);
     });
@@ -231,7 +278,7 @@ const SCRIPT = String.raw`(function () {
 function body(defaultServer: string): string {
   return `<h1>Connect Improvemess Habits to this server</h1>
 <p><strong>How this works.</strong> This server acts like a <em>friend</em> in the Habits app. You
-connect once, then share habits to it like to any other friend: no invite link per habit and no key
+connect once, then share habits to it like to any other friend: no link per habit and no key
 in a chat. The share keys still end up here, so this server and its operator can read your shared
 habits while a request is processed. The Improvemess Habits sync server cannot. See the
 <a href="/docs/privacy">privacy and trust model</a>.</p>
@@ -279,7 +326,20 @@ accept only if they are identical.</p>
 <p id="no-identities">Nothing registered yet. Creating a link registers this server's identity on the habits-server.</p>
 <ul id="identities"></ul>
 <p id="unavailable"></p>
+<h3>Shares</h3>
+<p id="no-shares">Nothing is shared with this server yet.</p>
+<ul id="list" class="shares"></ul>
 <p><button id="refresh" type="button">Refresh</button> <button id="logout" type="button">Sign out</button></p>
+<h3>Delete all my data</h3>
+<form id="delete-form" autocomplete="off">
+<p class="error"><strong>Warning: this cannot be undone.</strong> It permanently deletes your whole
+share list, including every share key and reader token, from this server. It also ends your
+friendships and removes this server's device key on the habits-server. To read those shares again
+your friends would have to share them again. Your connect code keeps working but finds an empty
+list.</p>
+<label><input id="delete-ack" type="checkbox"> I understand that all my shares will be deleted for good.</label>
+<button id="delete-button" type="submit" disabled>Delete all my shares</button>
+</form>
 </section>
 <noscript><p class="error">This page needs JavaScript.</p></noscript>`;
 }

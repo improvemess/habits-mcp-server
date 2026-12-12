@@ -7,6 +7,7 @@ import { parseConnectCode } from './connect-code/connect-code.js';
 import { deriveFromConnectCode } from './vault/derive.js';
 import { MemoryVaultStore } from './vault/memory-vault-store.js';
 import { bearer } from './__tests__/auth.js';
+import { updateShares } from './vault/update-shares.js';
 
 const KEY = 'SENTINELSHAREKEY0123456789';
 const INVITE = `https://habits.example.com/invite/SENTINELINVITECODE#k=${KEY}&v=1`;
@@ -40,10 +41,6 @@ describe('logging hygiene', () => {
   it('writes no invite, key, connect code, token, blob id or Authorization header to the logs', async () => {
     const output = captureOutput();
     const store = new MemoryVaultStore();
-    const redeem = vi
-      .fn()
-      .mockResolvedValueOnce({ shareId: SHARE_ID, readerToken: READER_TOKEN })
-      .mockRejectedValue(new Error(`upstream said ${KEY} ${READER_TOKEN}`));
     const habitOverview = {
       listShares: vi.fn().mockResolvedValue([]),
       getEntries: vi.fn().mockRejectedValue(new Error(`boom ${KEY}`)),
@@ -51,10 +48,8 @@ describe('logging hygiene', () => {
     const app = createApp({
       vaultStore: store,
       syncService: {
-        redeemInviteOrFail: redeem,
         registerIdentityOrFail: vi.fn().mockRejectedValue(new Error(`register said ${KEY}`)),
       } as unknown as ShareSyncService,
-      shareHostOptions: { resolver: () => Promise.resolve(['93.184.216.34']) },
       habitOverview,
     });
 
@@ -87,8 +82,18 @@ describe('logging hygiene', () => {
         .set('Accept', 'application/json, text/event-stream')
         .set('Authorization', auth)
         .send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+    await updateShares(store, blob.blobId, blob.blobKey, () => [
+      {
+        shareId: SHARE_ID,
+        serverBaseUrl: 'https://habits.example.com',
+        readerToken: READER_TOKEN,
+        key: KEY,
+        addedAt: '2026-01-01T00:00:00.000Z',
+        source: 'invite',
+      },
+    ]);
+    // Stale clients may still send an invite link to the removed tool and endpoint.
     await call('add_share', { inviteUrl: INVITE, displayName: 'Anna' });
-    await call('add_share', { inviteUrl: INVITE.replace('INVITECODE', 'OTHER') });
     await call('list_shares', {});
     await call('habits_share_list', {});
     await call('habits_share_get_entries', { habit: SHARE_ID });
@@ -118,9 +123,6 @@ describe('logging hygiene', () => {
     await request(app).get('/shares/api/session').set('Cookie', cookie);
     await request(app).get('/shares/api/shares').set('Cookie', cookie);
     await authed(request(app).post('/shares/api/shares')).send({ inviteUrl: INVITE });
-    await authed(request(app).post('/shares/api/shares')).send({
-      inviteUrl: INVITE.replace('INVITECODE', 'X'),
-    });
     await authed(request(app).delete(`/shares/api/shares/${SHARE_ID}`));
     const garbageWeb = await request(app)
       .post('/shares/api/shares')
