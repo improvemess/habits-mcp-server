@@ -3,6 +3,7 @@ import {
   HabitSummaryService,
   ShareReaderService,
   ShareSyncService,
+  type DatedHabitEntry,
   type EntryDateRange,
   type HabitEntriesResult,
   type HabitListItem,
@@ -12,8 +13,14 @@ import {
 import { friendOfShare, sharedByText } from '../shares/shared-by.js';
 import type { VaultDocument } from '../vault/vault-document.js';
 
-/** A habit's entries with its master data (unit, target), which the lib's summary leaves out. */
-export type HabitDetails = HabitEntriesResult & { metadata?: HabitMetadata | undefined };
+/**
+ * A habit's entries with what the lib's result leaves out: the master data (unit, target, colour)
+ * and the entries outside the asked period.
+ */
+export type HabitDetails = HabitEntriesResult & {
+  metadata?: HabitMetadata | undefined;
+  allEntries?: DatedHabitEntry[] | undefined;
+};
 
 class DetailedHabitOverview extends HabitOverviewService {
   constructor(private readonly source: ShareReaderService) {
@@ -27,13 +34,14 @@ class DetailedHabitOverview extends HabitOverviewService {
     range?: EntryDateRange,
   ): Promise<HabitDetails | undefined> {
     let metadata: HabitMetadata | undefined;
+    let allEntries: DatedHabitEntry[] | undefined;
     // Keeps what the lib reads anyway, instead of asking the habits-server twice.
     const reader = {
       readShareOrFail: async (
         ...args: Parameters<ShareReaderService['readShareOrFail']>
       ): ReturnType<ShareReaderService['readShareOrFail']> => {
         const shared = await this.source.readShareOrFail(...args);
-        metadata = shared.metadata;
+        ({ metadata, entries: allEntries } = shared);
         return shared;
       },
     } as unknown as ShareReaderService;
@@ -43,7 +51,7 @@ class DetailedHabitOverview extends HabitOverviewService {
       since,
       range,
     );
-    return result === undefined ? undefined : { ...result, metadata };
+    return result === undefined ? undefined : { ...result, metadata, allEntries };
   }
 }
 

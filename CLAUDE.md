@@ -84,6 +84,10 @@ empty = any public host) is parsed into `config.allowedShareHosts`. See
   merged tools keep their old name in [aliases.ts](src/mcp/tools/aliases.ts). Tool texts use the
   words of the design's `WORDS.md` (no "grant" or "stale key"); shared ones are in
   [wording.ts](src/mcp/tools/wording.ts).
+- The habit card ([src/mcp/apps/](src/mcp/apps), MCP Apps) is a self-contained page without
+  dependencies (the official SDK needs the MCP SDK v2). Its data goes into the result's `_meta`,
+  not `structuredContent`: some clients give the model that instead of the text answer. It never
+  contains ids, keys, tokens or fingerprints.
   `createApp({ syncService, shareHostOptions })` injects the `ShareSyncService` and SSRF options.
 - The web pages: the consent page and `/friend` ([src/web/](src/web)). `/friend` is static HTML per
   view ([page.ts](src/web/friend/page.ts)) plus a nonced client script

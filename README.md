@@ -65,6 +65,16 @@ only a small default set of columns is returned.
   entries (`date,state,value`). Streak and completion rate describe today, not the period. The
   period is applied after decryption; the habits-server does not learn it.
 
+### Habit card (MCP Apps)
+
+In clients that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview),
+`habits_share_get_entries` also shows a card: habit name in its colour, "From &lt;friend>", the
+streak and the last five weeks, light and dark. The official list names Claude (web and Desktop),
+VS Code GitHub Copilot, Microsoft 365 Copilot, Goose, Postman, MCPJam and Archestra.AI; see the
+[client matrix](https://modelcontextprotocol.io/extensions/client-matrix). All other clients get the
+same text answer and ignore the card. The card gets names, colour, streak and days, no ids, keys,
+tokens or fingerprints, and loads nothing from the network.
+
 ## Security
 
 Outbound requests to share servers are guarded against SSRF (https only, no private or metadata
