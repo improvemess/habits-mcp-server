@@ -1,3 +1,9 @@
+## [3.7.0](https://github.com/improvemess/habits-mcp-server/compare/v3.6.0...v3.7.0) (2026-12-12)
+
+### Features
+
+* one list tool, clear next steps, titles and annotations ([#62](https://github.com/improvemess/habits-mcp-server/issues/62)) ([1c21be9](https://github.com/improvemess/habits-mcp-server/commit/1c21be9cac15fd0206b64d2df640be8c182c3418)), closes [#51](https://github.com/improvemess/habits-mcp-server/issues/51)
+
 ## [3.6.0](https://github.com/improvemess/habits-mcp-server/compare/v3.5.0...v3.6.0) (2026-12-12)
 
 ### Features
