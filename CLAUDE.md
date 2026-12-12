@@ -80,7 +80,10 @@ empty = any public host) is parsed into `config.allowedShareHosts`. See
   (`ShareManagementService`: `removeShare`, `listShares`, `deleteAll`, typed errors), independent
   of transport; the MCP tools are in
   [src/mcp/tools/share-management.ts](src/mcp/tools/share-management.ts) (`remove_share` and
-  `delete_all_shares` need `habits-share:manage`, `list_shares` read or manage).
+  `delete_all_shares` need `habits-share:manage`). `habits_share_list` is the only list tool; renamed or
+  merged tools keep their old name in [aliases.ts](src/mcp/tools/aliases.ts). Tool texts use the
+  words of the design's `WORDS.md` (no "grant" or "stale key"); shared ones are in
+  [wording.ts](src/mcp/tools/wording.ts).
   `createApp({ syncService, shareHostOptions })` injects the `ShareSyncService` and SSRF options.
 - The web pages: the consent page and `/friend` ([src/web/](src/web)). `/friend` is static HTML per
   view ([page.ts](src/web/friend/page.ts)) plus a nonced client script

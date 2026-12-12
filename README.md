@@ -30,11 +30,16 @@ was shared with them. Invite links are not supported.
 
 ## Tools
 
-| Tool                | Scope                               | Purpose                                                                 |
-| ------------------- | ----------------------------------- | ----------------------------------------------------------------------- |
-| `remove_share`      | `habits-share:manage`               | Remove a share by share id or exact label                               |
-| `list_shares`       | `habits-share:read` or `...:manage` | List share id, label, friend, habits-server host and date added         |
-| `delete_all_shares` | `habits-share:manage`               | Delete your whole share list from the server (`confirm: true` required) |
+| Tool                       | Scope                               | Purpose                                                  |
+| -------------------------- | ----------------------------------- | -------------------------------------------------------- |
+| `habits_share_list`        | `habits-share:read` or `...:manage` | The habits friends share with you, with a status summary |
+| `habits_share_get_entries` | `habits-share:read`                 | The days of one shared habit                             |
+| `remove_share`             | `habits-share:manage`               | Remove a shared habit by share id or exact label         |
+| `delete_all_shares`        | `habits-share:manage`               | Delete everything shared with you (`confirm: true`)      |
+
+Every tool has a title and `readOnlyHint` / `destructiveHint` annotations, and the server sends
+instructions that explain the domain and the usual flow. The former tool `list_shares` is part of
+`habits_share_list` now; calls to the old name are still answered, but it is no longer listed.
 
 There is no tool that adds shares. Open `<PUBLIC_BASE_URL>/friend`, connect the Habits app once
 with a friends link and share habits to this server; the grants are redeemed at the start of the
@@ -44,15 +49,16 @@ read and removed.
 
 ### Read tools
 
-Both read tools need the `habits-share:read` scope, aggregate over all shares in your vault and answer
-as TSV with a header row. Both take an optional `fields` array; without it only a small default
-set of columns is returned.
+Both read tools answer as TSV with a header row and take an optional `fields` array; without it
+only a small default set of columns is returned.
 
-- `habits_share_list`: one row per share (default `shareId,label,sharedBy,status,name,currentStatus,currentStreakDays`).
-  A share that is revoked or unreachable is listed with status `error` and does not fail the list.
-  An empty vault yields only the header row.
+- `habits_share_list`: one row per shared habit (default `shareId,label,sharedBy,status,name,currentStatus,currentStreakDays`;
+  also `serverHost`, `addedAt` and more). A habit that is revoked or unreachable does not fail the
+  list; the text below the table says what to do, naming the friend. With nothing shared the answer
+  says how to set it up, with the link to `/friend`. A token with `habits-share:manage` only gets
+  what is stored (`shareId,label,sharedBy,serverHost,addedAt`), nothing is decrypted.
 - `habits_share_get_entries` (`habit` = share id or label, optional `since` revision): a one-row
-  summary plus a table of entries (`date,state,value`). Unknown shares answer `Unknown share`.
+  summary plus a table of entries (`date,state,value`).
 
 ## Security
 

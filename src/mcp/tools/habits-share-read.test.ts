@@ -172,9 +172,11 @@ describe('habits_share_list', () => {
     expect(result?.content[0]?.text).toBe(
       'shareId\tstatus\na\tactive\nb\trevoked\nc\tstale-key\nd\tstale-key\ne\terror',
     );
-    expect(result?.content[1]?.text).toContain('b: Access to this share was removed');
-    expect(result?.content[1]?.text).toContain('c: The share key is outdated');
-    expect(result?.content[1]?.text).not.toContain('e:');
+    const advice = result?.content[1]?.text ?? '';
+    expect(advice).toContain('"Habit b" (share id b) is no longer shared with you');
+    expect(advice).toContain('(share id c) cannot be opened anymore');
+    expect(advice).not.toContain('share id e');
+    expect(advice).not.toMatch(/grant|stale key/i);
     expect(raw).not.toContain(SECRET_TOKEN);
   });
 
@@ -193,34 +195,84 @@ describe('habits_share_list', () => {
     expect(raw).not.toContain(SECRET_KEY);
   });
 
-  it('returns just the header for an empty or missing vault', async () => {
+  it('says what to do next, with the link, when nothing is shared', async () => {
     const empty = fakeOverview({ listShares: () => [] });
-    const a = await setup([], empty.service);
-    expect((await call(a.app, a.auth, 'habits_share_list')).result?.content[0]?.text).toBe(
-      'shareId\tlabel\tsharedBy\tstatus\tname\tcurrentStatus\tcurrentStreakDays',
-    );
-    const b = await setup(undefined, empty.service);
-    expect((await call(b.app, b.auth, 'habits_share_list')).result?.content[0]?.text).toBe(
-      'shareId\tlabel\tsharedBy\tstatus\tname\tcurrentStatus\tcurrentStreakDays',
-    );
+    for (const shares of [[], undefined]) {
+      const ctx = await setup(shares, empty.service);
+      const { result } = await call(ctx.app, ctx.auth, 'habits_share_list');
+      expect(result?.content).toEqual([
+        {
+          type: 'text',
+          text: 'Nothing is shared with you yet. Add this assistant as a friend in the app, then share a habit. Setup: http://localhost:3000/friend',
+        },
+      ]);
+      const entries = await call(ctx.app, ctx.auth, 'habits_share_get_entries', { habit: 'x' });
+      expect(entries.result?.content[0]?.text).toContain('Nothing is shared with you yet.');
+    }
   });
 
-  it('mentions how to add shares in the tool description', async () => {
+  it('still answers to the former name list_shares, which is not listed', async () => {
+    const { service } = fakeOverview({ listShares: () => [item('a')] });
+    const { app, auth } = await setup([entry('a')], service);
+    const { result } = await call(app, auth, 'list_shares', { fields: ['shareId', 'serverHost'] });
+    expect(result?.content[0]?.text).toBe('shareId\tserverHost\na\thabits.example.com');
+  });
+
+  it('has one list tool, with titles, annotations and instructions', async () => {
     const { service } = fakeOverview();
     const { app, auth } = await setup([], service);
-    const res = await request(app)
-      .post('/mcp')
-      .set('Accept', 'application/json, text/event-stream')
-      .set('Authorization', auth)
-      .send({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
-      .expect(200);
-    expect(res.text).toContain('http://localhost:3000/friend');
-    expect(res.text).toContain('habits_share_get_entries');
+    const rpc = async (method: string, params: object): Promise<string> => {
+      const res = await request(app)
+        .post('/mcp')
+        .set('Accept', 'application/json, text/event-stream')
+        .set('Authorization', auth)
+        .send({ jsonrpc: '2.0', id: 1, method, params })
+        .expect(200);
+      return (
+        res.text
+          .split('\n')
+          .find((l) => l.startsWith('data:'))
+          ?.slice(5) ?? res.text
+      );
+    };
+    const { result } = JSON.parse(await rpc('tools/list', {})) as {
+      result: {
+        tools: { name: string; title?: string; annotations?: Record<string, boolean> }[];
+      };
+    };
+    expect(
+      result.tools.map((t) => [t.name, t.annotations?.['readOnlyHint'], t.title !== undefined]),
+    ).toEqual([
+      ['remove_share', false, true],
+      ['delete_all_shares', false, true],
+      ['habits_share_list', true, true],
+      ['habits_share_get_entries', true, true],
+    ]);
+    expect(
+      result.tools.filter((t) => t.annotations?.['destructiveHint'] === true).map((t) => t.name),
+    ).toEqual(['remove_share', 'delete_all_shares']);
+    const init = await rpc('initialize', {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'c', version: '1' },
+    });
+    expect(init).toContain('"instructions":"Improvemess Habits is a habit tracker app.');
+    expect(init).toContain('http://localhost:3000/friend');
   });
 
-  it('requires the read scope', async () => {
+  it('lists only what the vault holds for a manage-only token', async () => {
     const { service, listShares } = fakeOverview();
-    const { app, auth } = await setup([entry('a')], service, [SCOPE_MANAGE]);
+    const { app, auth } = await setup([entry('a', 'Run')], service, [SCOPE_MANAGE]);
+    const { result } = await call(app, auth, 'habits_share_list');
+    expect(result?.content[0]?.text).toBe(
+      'shareId\tlabel\tsharedBy\tserverHost\taddedAt\na\tRun\t\thabits.example.com\t2026-01-01T00:00:00.000Z',
+    );
+    expect(listShares).not.toHaveBeenCalled();
+  });
+
+  it('requires the read or manage scope', async () => {
+    const { service, listShares } = fakeOverview();
+    const { app, auth } = await setup([entry('a')], service, []);
     const { raw } = await call(app, auth, 'habits_share_list');
     expect(raw).toContain('Missing scope: habits-share:read');
     expect(listShares).not.toHaveBeenCalled();
@@ -286,7 +338,8 @@ describe('habits_share_get_entries', () => {
     const { service } = fakeOverview({ getEntries: () => undefined });
     const { app, auth } = await setup([entry('a')], service);
     const { result } = await call(app, auth, 'habits_share_get_entries', { habit: 'zzz' });
-    expect(result).toEqual({ content: [{ type: 'text', text: 'Unknown share' }], isError: true });
+    expect(result?.isError).toBe(true);
+    expect(result?.content[0]?.text).toContain('Unknown shared habit.');
   });
 
   it('reports an unreachable share without leaking secrets', async () => {
@@ -298,7 +351,7 @@ describe('habits_share_get_entries', () => {
     const { app, auth } = await setup([entry('a')], service);
     const { result, raw } = await call(app, auth, 'habits_share_get_entries', { habit: 'a' });
     expect(result?.isError).toBe(true);
-    expect(result?.content[0]?.text).toContain('could not be reached or decrypted');
+    expect(result?.content[0]?.text).toContain('could not be reached or opened');
     expect(raw).not.toContain('SECRET');
   });
 
@@ -324,8 +377,8 @@ describe('habits_share_get_entries', () => {
 describe('habits_share_get_entries failures', () => {
   it.each([
     ['access-revoked', 'revoked', 'remove_share'],
-    ['stale-key', 'stale-key', 'share the habit with this server again'],
-    ['reader-expired', 'stale-key', 'share the habit with this server again'],
+    ['stale-key', 'stale-key', 'share it with this assistant again'],
+    ['reader-expired', 'stale-key', 'share it with this assistant again'],
   ] as const)('maps %s to status %s with advice', async (reason, status, advice) => {
     const { service } = fakeOverview({
       getEntries: () => {
@@ -359,6 +412,11 @@ describe('who shared a habit', () => {
   }> {
     const { service, listShares } = fakeOverview({ listShares: () => [] });
     const { app, auth, identity, store } = await setup(undefined, service);
+    // The merged list shows the friend from the lib's rows; here they only echo the configs.
+    listShares.mockImplementation(((configs: { shareId: string; sharedBy?: string }[]) =>
+      Promise.resolve(
+        configs.map((c) => item(c.shareId, { sharedBy: c.sharedBy })),
+      )) as unknown as () => void);
     await updateVault(store, identity.blobId, identity.blobKey, (doc) => ({
       ...doc,
       friends: [
@@ -387,9 +445,9 @@ describe('who shared a habit', () => {
     ]);
   });
 
-  it('names the friend in list_shares and remove_share', async () => {
+  it('names the friend in habits_share_list and remove_share', async () => {
     const { app, auth } = await withFriends();
-    const list = await call(app, auth, 'list_shares');
+    const list = await call(app, auth, 'habits_share_list');
     expect(list.raw).toContain('Anna');
     expect(list.raw).toContain('a friend without a name');
     expect(list.raw).not.toContain('friendshipId');

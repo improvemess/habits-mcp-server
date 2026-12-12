@@ -215,7 +215,6 @@ describe('InboxService', () => {
     });
     const text = describeInboxReport(report) ?? '';
     expect(text).toContain('sh-1');
-    expect(text).toContain('habits.example.com');
     expect(text).not.toContain(READER_TOKEN);
     expect(text).not.toContain(SHARE_KEY.toString('base64url'));
     expect(JSON.stringify(report)).not.toContain(READER_TOKEN);
@@ -388,7 +387,7 @@ describe('InboxService', () => {
     expect(report.problems[0]?.reason).toBe('save-failed');
     expect(ctx.fns['redeemGrantOrFail']).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(report)).not.toContain(READER_TOKEN);
-    expect(describeInboxReport(report)).toContain('share the habit again');
+    expect(describeInboxReport(report)).toContain('ask your friend to share it again');
   });
 
   it('does not redeem when the share list is full', async () => {
@@ -434,8 +433,25 @@ describe('InboxService', () => {
       added: [{ shareId: 'a', label: 'Run', serverHost: 'h', outcome: 'updated' }],
       problems: [{ serverHost: 'h', reason: 'expired', count: 2 }],
     });
-    expect(text).toContain('Updated the key of the share Run (h)');
-    expect(text).toContain('2 grants for h was skipped');
+    expect(text).toContain(
+      'A friend shared a habit again, it can be read with the new key ("Run").',
+    );
+    expect(text).toContain('2 shared habits did not arrive: it waited too long');
+    expect(
+      describeInboxReport({
+        added: [{ shareId: 'a', friend: 'Anna', serverHost: 'h', outcome: 'added' }],
+        problems: [
+          { serverHost: 'h', reason: 'already-redeemed', count: 1, friend: 'Anna' },
+          { serverHost: 'h', reason: 'server-unavailable', count: 1 },
+        ],
+      }),
+    ).toBe(
+      [
+        'Anna shared a new habit with you (share id a).',
+        'A shared habit from Anna did not arrive: it was already used, ask Anna to share it again.',
+        'Could not look for newly shared habits on h: it did not answer.',
+      ].join('\n'),
+    );
     expect(describeInboxReport({ added: [], problems: [] })).toBeUndefined();
   });
 });
@@ -552,7 +568,7 @@ describe('inbox in the tools', () => {
   it('applies waiting grants at the start of habits_share_list and tells what was added', async () => {
     const { app, blob, listShares } = await waitingGrant();
     const text = await callTool(app, await bearer(blob), 'habits_share_list');
-    expect(text).toContain('Added a new share from a friend: sh-1 (habits.example.com)');
+    expect(text).toContain('A friend shared a new habit with you (share id sh-1).');
     expect(text).not.toContain(READER_TOKEN);
     expect(text).not.toContain(SHARE_KEY.toString('base64url'));
     expect(listShares).toHaveBeenCalledWith([
@@ -571,7 +587,7 @@ describe('inbox in the tools', () => {
 
     // The grant is still there for a client that may manage shares.
     const text = await callTool(app, await bearer(blob, [SCOPE_MANAGE]), 'list_shares');
-    expect(text).toContain('Added a new share from a friend');
+    expect(text).toContain('A friend shared a new habit with you');
     expect(fns['redeemGrantOrFail']).toHaveBeenCalledTimes(1);
   });
 });

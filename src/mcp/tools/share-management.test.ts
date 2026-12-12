@@ -71,7 +71,7 @@ describe('adding shares', () => {
   });
 });
 
-describe('remove_share and list_shares', () => {
+describe('remove_share and habits_share_list', () => {
   async function seeded(): Promise<{
     app: ReturnType<typeof createApp>;
     store: MemoryVaultStore;
@@ -90,34 +90,36 @@ describe('remove_share and list_shares', () => {
 
   it('lists without ever leaking key or reader token, with read scope only', async () => {
     const { app, id } = await seeded();
-    const out = await call(app, await bearer(id, [SCOPE_READ]), 'list_shares', {});
+    const out = await call(app, await bearer(id, [SCOPE_READ]), 'habits_share_list', {
+      fields: ['shareId', 'label', 'serverHost', 'key', 'readerToken'],
+    });
     expect(out.isError).toBe(false);
     expect(out.text).toContain('other.example.com');
     expect(out.text).toContain('Anna');
-    expect(out.text).not.toContain('readerToken');
-    expect(out.text).not.toContain('"key"');
+    // Asking for them as columns gives empty cells.
+    expect(out.text).toContain('a\tAnna\tother.example.com\t\t\n');
   });
 
   it('lists with manage scope only, and rejects a token with neither', async () => {
     const { app, id } = await seeded();
-    expect((await call(app, await bearer(id, [SCOPE_MANAGE]), 'list_shares', {})).isError).toBe(
-      false,
-    );
-    const none = await call(app, await bearer(id, []), 'list_shares', {});
+    expect(
+      (await call(app, await bearer(id, [SCOPE_MANAGE]), 'habits_share_list', {})).isError,
+    ).toBe(false);
+    const none = await call(app, await bearer(id, []), 'habits_share_list', {});
     expect(none.text).toContain('Missing scope');
   });
 
   it('lists an empty vault', async () => {
     const { app } = setup();
-    const out = await call(app, await bearer(), 'list_shares', {});
-    expect(out.text).toContain('No shares yet.');
+    const out = await call(app, await bearer(), 'habits_share_list', {});
+    expect(out.text).toContain('Nothing is shared with you yet.');
     expect(out.text).toContain('http://localhost:3000/friend');
   });
 
   it('removes by id and by label', async () => {
     const { app, auth } = await seeded();
     expect((await call(app, auth, 'remove_share', { share: 'a' })).text).toContain('Share removed');
-    const out = await call(app, auth, 'list_shares', {});
+    const out = await call(app, auth, 'habits_share_list', {});
     expect(out.text).not.toContain('Anna');
     const byLabel = setup();
     const id = newVaultIdentity();
@@ -155,7 +157,7 @@ describe('remove_share and list_shares', () => {
   it('hides unexpected errors', async () => {
     const { app, store, id, auth } = await seeded();
     vi.spyOn(store, 'get').mockRejectedValue(new Error(`boom ${SECRET_KEY}`));
-    const out = await call(app, auth, 'list_shares', {});
+    const out = await call(app, auth, 'remove_share', { share: 'a' });
     expect(out.isError).toBe(true);
     expect(out.text).toBe('Unexpected error.');
     expect(id).toBeDefined();

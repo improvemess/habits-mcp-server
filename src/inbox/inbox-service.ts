@@ -40,12 +40,16 @@ export interface InboxAdded {
   /** Host (and port) of the habits-server of the share. Never a key or token. */
   serverHost: string;
   outcome: 'added' | 'updated';
+  /** The friend's name, if the friend has one. */
+  friend?: string;
 }
 
 interface InboxProblem {
   serverHost: string;
   reason: InboxProblemReason;
   count: number;
+  /** The friend's name, if the problem is about one friend who has a name. */
+  friend?: string;
 }
 
 /** What one run did. Contains no keys, tokens, grant ids or share ids of skipped grants. */
@@ -198,6 +202,8 @@ export class InboxService {
       this.problem(report, server, 'unknown-friend');
       return;
     }
+    const name = friend.label?.trim() === '' ? undefined : friend.label?.trim();
+    const skip = (reason: InboxProblemReason): void => this.problem(report, server, reason, name);
     let senders = verifiedSenders.get(item.friendshipId);
     if (senders === undefined) {
       senders = new Map();
@@ -221,25 +227,25 @@ export class InboxService {
           }
         }
       } catch {
-        this.problem(report, server, 'unverified');
+        skip('unverified');
         return;
       }
       verifiedSenders.set(item.friendshipId, senders);
     }
     const sender = senders.get(item.senderIdentityId);
     if (sender === undefined) {
-      this.problem(report, server, 'unverified');
+      skip('unverified');
       return;
     }
 
     const existing = doc.shares.find((s) => s.shareId === item.shareId);
     if (existing?.revision !== undefined && existing.revision > item.keyRevision) {
-      this.problem(report, server, 'older-grant');
+      skip('older-grant');
       return;
     }
     const maxShares = this.options.limits?.maxShares ?? DEFAULT_MAX_SHARES;
     if (existing === undefined && doc.shares.length >= maxShares) {
-      this.problem(report, server, 'limit');
+      skip('limit');
       return;
     }
 
@@ -252,11 +258,7 @@ export class InboxService {
         recipient: session.identity,
       });
     } catch (error) {
-      this.problem(
-        report,
-        server,
-        error instanceof GrantSenderUnverifiedError ? 'unverified' : 'invalid-grant',
-      );
+      skip(error instanceof GrantSenderUnverifiedError ? 'unverified' : 'invalid-grant');
       return;
     }
 
@@ -273,7 +275,7 @@ export class InboxService {
         this.options.limits,
       );
     } catch {
-      this.problem(report, server, 'limit');
+      skip('limit');
       return;
     }
 
@@ -287,7 +289,7 @@ export class InboxService {
         identity.displayName ?? DEFAULT_ASSISTANT_NAME,
       );
     } catch (error) {
-      this.problem(report, server, redeemReason(error));
+      skip(redeemReason(error));
       return;
     }
 
@@ -297,10 +299,10 @@ export class InboxService {
       redeemed.keyRevision,
     );
     if (added === undefined) {
-      this.problem(report, server, 'save-failed');
+      skip('save-failed');
       return;
     }
-    report.added.push(added);
+    report.added.push(name === undefined ? added : { ...added, friend: name });
   }
 
   private entry(
@@ -372,13 +374,23 @@ export class InboxService {
     return undefined;
   }
 
-  private problem(report: InboxReport, server: string, reason: InboxProblemReason): void {
+  private problem(
+    report: InboxReport,
+    server: string,
+    reason: InboxProblemReason,
+    friend?: string,
+  ): void {
     const serverHost = hostOf(server);
     const existing = report.problems.find(
-      (p) => p.serverHost === serverHost && p.reason === reason,
+      (p) => p.serverHost === serverHost && p.reason === reason && p.friend === friend,
     );
     if (existing === undefined) {
-      report.problems.push({ serverHost, reason, count: 1 });
+      report.problems.push({
+        serverHost,
+        reason,
+        count: 1,
+        ...(friend === undefined ? {} : { friend }),
+      });
     } else {
       existing.count += 1;
     }
