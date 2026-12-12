@@ -65,8 +65,8 @@ not know it, and it is not stored. It cannot be reset.
   password and therefore see the same shares: for example, use the same one for the assistant in
   your browser and for the one on your laptop.
 
-Allowing also signs you in on `<instance>/friend` in the same browser for 15 minutes, so you can
-continue there with adding your phone.
+Allowing also signs you in on `<instance>/friend` in the same browser, so you can continue there
+with adding your phone.
 
 You will have to enter the password again whenever you connect another client, and after access
 expires (refresh tokens last 30 days when unused, and the operator may rotate the server secret,
@@ -85,22 +85,31 @@ This is the only way to get habits to this server: add it as a **friend** in the
 Habits app, once. Afterwards you share habits to it like to any other friend. No link per habit,
 and no share key ever passes through a chat.
 
-1. Open `<instance>/friend` in your browser and sign in with your password
-   (right after allowing an app you are signed in already).
-2. Pick the habits-server your friends use (the default is `https://uhabits.oliverlorenz.com`; a
-   friend on another habits-server needs a separate link for that server). Optionally enter the
-   name the app shows for this server (default "AI assistant"), then press **Create friend
-   link**. You get a link, a QR code and a **fingerprint** (60 digits).
-3. Open the link on your phone or scan the QR code. The Habits app shows the fingerprint of the
-   server. **Compare it with the one on the page**, then confirm in the app.
-4. Back on `<instance>/friend` the request appears under "Friend requests" with the fingerprint of
-   your phone. Compare it with the one in the app, tick the box and press **Accept**. Nothing
-   happens automatically; the page accepts only if the fingerprint you saw is the current one.
-   Requests wait up to 7 days.
-5. In the Habits app share a habit and choose the new friend ("AI assistant" unless you named it
-   otherwise). The share shows up the next time you use a tool of the assistant, usually within a
-   minute; the assistant tells you what was added (name and host, never keys). This needs a
+Open `<instance>/friend` in your browser and sign in with your password (right after allowing an
+app you are signed in already). The page leads through three steps and notices by itself when your
+phone has done its part:
+
+1. **Add to your phone.** The page shows a QR code: scan it with the Habits app (Friends, Add a
+   friend, Scan a code) or with the camera of your phone. If you opened the page on the phone
+   itself, press **Open in the app**. The app shows the **safety number** (60 digits) of this
+   assistant; the page has it under "Details". Compare them, then confirm in the app.
+2. **Compare.** The page now asks whether your phone shows the same safety number as the one on
+   the page, this time the one of your phone. Press **They match** only if every digit is the
+   same, otherwise **They don't match**, which declines the request. Nothing is accepted by
+   itself, and only if the number you saw is still the current one. Requests wait up to 7 days.
+3. **Share a habit** in the app: open a habit, tap Sharing and turn on the new friend
+   ("AI assistant" unless you named it otherwise). The page shows the habit when it has arrived,
+   usually within a minute or two. While the page is not open, the assistant fetches new habits
+   with its next tool call and tells you what was added (name and host, never keys). That needs a
    client with the permission `habits-share:manage`; a read-only client does not fetch new shares.
+
+When you come back, the page shows your friends and the habits they share, with **Add a friend**
+for the next one. "Advanced" holds the server (the default is `https://uhabits.oliverlorenz.com`;
+a friend on another habits-server needs a separate link for that server), the identities of this
+assistant, **Sign out** and **Delete all my data**.
+
+The page stays signed in while you use it, for up to one hour after you entered the password, and
+warns you before it signs you out.
 
 **Names.** One password means one friend, however many assistants use it. To tell two
 assistants apart, give each its own password and its own name. A new name applies to friend
@@ -113,7 +122,7 @@ anything; a friendship exists only after you accept the request.
 
 **Revocation.** If your friend removes you from a habit, the assistant shows the share with status
 `revoked`: remove it from your list with `remove_share`. If your friend rotates the share key, the
-status is `stale-key` until a new grant arrives; open any tool (an assistant with
+status is `stale-key` until a new grant arrives; open the page or any tool (an assistant with
 `habits-share:manage` fetches new grants itself) or ask your friend to share again. If the sharer removed you as a friend, shares and
 friendship end for good; to reconnect create a new friend link.
 

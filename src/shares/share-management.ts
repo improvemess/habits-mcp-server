@@ -29,6 +29,8 @@ export interface ShareDetails extends ShareSummary {
   /** The habit's name; absent if the share cannot be read. */
   name?: string;
   status: string;
+  /** Added from an invite link by an earlier version. */
+  invite?: true;
 }
 
 /** No share matches the given id or label. */
@@ -154,6 +156,7 @@ export class ShareManagementService {
         ...summarize(doc, entry),
         status: item === undefined ? 'error' : shareStatus(item),
         ...(item?.name === undefined ? {} : { name: item.name }),
+        ...(entry.source === 'invite' ? { invite: true as const } : {}),
       };
     });
   }

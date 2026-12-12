@@ -159,11 +159,33 @@ describe('GET /friend', () => {
     expect(text).toContain("if (p.get('kind') === 'mcp') { q.set('kind', 'mcp'); }");
   });
 
-  it('labels the safety number checkbox visibly', async () => {
+  it('asks to compare the safety number and offers both answers, without a checkbox', async () => {
     const { app } = setup();
     const { text } = await request(app).get('/friend').expect(200);
-    expect(text).toContain('I compared this safety number with the app, it is identical.');
-    expect(text).toContain('ackLabel.appendChild(ack);');
+    expect(text).toContain('They match</button>');
+    expect(text).toContain("They don't match</button>");
+    expect(text).toContain('fingerprint: request.fingerprint');
+  });
+
+  it('has a script that parses, in both languages', async () => {
+    const { app } = setup();
+    for (const language of ['en', 'de']) {
+      const { text } = await request(app).get('/friend').set('Accept-Language', language);
+      const script = /<script nonce="[^"]+">([\s\S]*)<\/script>/.exec(text)?.[1] ?? '';
+      expect(script).not.toBe('');
+      // Parses it without running it.
+      expect(() => new Function(script)).not.toThrow();
+    }
+  });
+
+  it('has every element the script looks up', async () => {
+    const { app } = setup();
+    const { text } = await request(app).get('/friend');
+    const wanted = [...text.matchAll(/\$\('([a-z-]+)'\)/g)].map((m) => m[1] ?? '');
+    expect(wanted.length).toBeGreaterThan(30);
+    for (const id of wanted.filter((w) => !w.endsWith('-'))) {
+      expect(text, id).toContain(`id="${id}"`);
+    }
   });
 
   it('serves a hardened, script-light page with the default server', async () => {

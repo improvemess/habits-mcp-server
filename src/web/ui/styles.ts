@@ -65,6 +65,19 @@ details{margin:0 4px 12px}
 summary{min-height:48px;line-height:48px;font-weight:700;font-size:.8125rem;color:var(--muted);cursor:pointer}
 .qr{display:block;width:100%;max-width:232px;margin:16px auto 12px;padding:12px;border-radius:16px;background:#fff}
 .qr svg{display:block;width:100%;height:auto}
+.steps{display:flex;align-items:center;gap:6px;margin:0 0 16px}
+.steps i{flex:1;height:2px;background:var(--line)}
+.dot{display:inline-flex;flex:none;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--line);font-size:.8125rem;font-weight:700}
+.dot.on{background:var(--accent);color:var(--on-accent)}
+.friend{display:flex;align-items:center;gap:12px;min-height:56px}
+.card-title{margin:0;color:var(--text);font-size:1.0625rem;line-height:1.45;min-width:0;overflow-wrap:anywhere}
+.chip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.75rem;font-weight:700;background:var(--warn-soft);color:var(--warn-ink)}
+.list .asking,.asking .confirm{flex-basis:100%}
+.confirm p{margin:8px 0}
+.confirm .btn+.btn{margin:0 0 0 8px}
+.skeleton{display:block;width:70%;height:14px;margin:6px 0;border-radius:7px;background:var(--line);animation:pulse 1.2s ease-in-out infinite alternate}
+.skeleton.short{width:40%}
+@keyframes pulse{to{opacity:.45}}
 .visually-hidden{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

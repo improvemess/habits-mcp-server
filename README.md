@@ -123,21 +123,26 @@ All pages share one design (light and dark after the system setting, usable from
 in English or German, chosen from `Accept-Language`. They load nothing external; styles and
 scripts carry the CSP nonce.
 
-`<PUBLIC_BASE_URL>/friend` is the only web page besides the OAuth consent page: create a friends
-link, confirm and remove friends, list and remove shares and delete all your data.
+`<PUBLIC_BASE_URL>/friend` is the only web page besides the OAuth consent page. It leads a new user
+through adding the assistant in the app (friend link and QR code), comparing the safety number and
+sharing a habit; later it shows friends with the habits they share, removes them and deletes all
+your data. It checks for new requests and habits while it is visible.
 
-- **Sign in** with the connect code. The server derives the vault and sets a 15 minute session: an
-  encrypted JWE (own HKDF key) with `blobId` and `blobKey` in an `HttpOnly`, `SameSite=Strict`
-  cookie (over https `Secure` and `__Host-` prefixed). Wrong or malformed codes give the identical
+- **Sign in** with the connect code. The server derives the vault and sets a session: an encrypted
+  JWE (own HKDF key) with `blobId` and `blobKey` in an `HttpOnly`, `SameSite=Strict` cookie (over
+  https `Secure` and `__Host-` prefixed), valid 15 minutes and renewed while the page is used, for
+  at most one hour. Wrong or malformed codes give the identical
   generic error; the vault is not consulted.
 - **CSRF.** `SameSite=Strict` cookie, JSON-only bodies (no CORS headers are sent, so cross-site
   pages cannot send them) and a double-submit `X-CSRF-Token` header that must equal the nonce
   inside the session.
 - **Headers.** CSP with nonce and no `unsafe-inline` (`default-src 'none'`, `connect-src 'self'`,
   `frame-ancestors 'none'`), `Referrer-Policy: no-referrer`, `Cache-Control: no-store`,
-  `X-Frame-Options: DENY`. Login (10 per 15 minutes) and write requests (30) are rate limited.
-- **API** (`/shares/api/*`): `POST login`, `POST logout`, `GET session`, `GET shares`,
-  `DELETE shares/:shareId`, `DELETE blob` (body `{"confirm": true}`; deletes the whole vault and
+  `X-Frame-Options: DENY`. Login (10 per 15 minutes), write requests (30), the
+  inbox check (30) and reads (120) are rate limited.
+- **API** (`/shares/api/*`): `POST login`, `POST logout`, `GET session`,
+  `POST session/extend`, `POST inbox` (fetches newly shared habits, throttled per vault like the
+  tools), `GET shares`, `DELETE shares/:shareId`, `DELETE blob` (body `{"confirm": true}`; deletes the whole vault and
   ends the session) and the `friend/*` endpoints. The list shows habit name, friend,
   server host and date, never keys or tokens. Habit names are encrypted, so they are read from the
   habits-server while the list is requested.

@@ -77,7 +77,6 @@ describe('removed invite link support', () => {
     const { text } = await request(app).get('/friend').expect(200);
     expect(text).toContain("api('GET', '/shares/api/shares')");
     expect(text).toContain("api('DELETE', '/shares/api/shares/'");
-    expect(text).not.toContain('invite');
   });
 });
 
@@ -123,7 +122,7 @@ describe('login and session', () => {
     expect((await request(app).get('/shares/api/session')).body).toEqual({ loggedIn: false });
     const s = await login(app);
     const state = await request(app).get('/shares/api/session').set('Cookie', s.cookie);
-    expect(state.body).toEqual({ loggedIn: true, csrf: s.csrf });
+    expect(state.body).toMatchObject({ loggedIn: true, csrf: s.csrf, canExtend: true });
     const out = await request(app)
       .post('/shares/api/logout')
       .set('Cookie', s.cookie)
@@ -196,6 +195,7 @@ describe('list and remove', () => {
           addedAt: '2026-01-01T00:00:00.000Z',
           name: 'Running',
           status: 'active',
+          invite: true,
         },
       ],
     });

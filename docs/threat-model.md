@@ -139,7 +139,8 @@ share key in the clear.
   link) could present a wrong key. Mitigations: the fingerprint is recomputed locally from the
   keys and never taken from the server's claim; the link carries it so the app can pin it; the
   user compares it by eye in both directions; this server's side is always manual (a friend
-  request is accepted only on `/friend`, after ticking that the fingerprint was compared, and the
+  request is accepted only on `/friend`, by the user answering "They match" to the number shown
+  there, and the
   accept call is rejected if the fingerprint differs from the current request). A link whose
   fingerprint the server contradicts is never issued. A modified link in transit remains the
   residual risk the manual comparison covers.
@@ -156,11 +157,12 @@ share key in the clear.
   90 days. The user's own deletion deregisters first. `BLOB_RETENTION_DAYS` defaults to 365 to
   match.
 - **Lazy inbox processing.** Grants can only be opened while a request carries `blobKey`, so they
-  wait on habits-server until the next tool call of a token with `habits-share:manage` (throttled per
-  vault, one run at a time); a read-only token never redeems or writes a share. Grants
+  wait on habits-server until the next tool call of a token with `habits-share:manage`, or until the
+  signed-in `/friend` page asks for them while it is visible (throttled per vault, one run at a
+  time); a read-only token never redeems or writes a share. Grants
   that fail verification are skipped, not discarded. The redeem is irreversible, so caps and size
   are checked first and a failed write after the redeem is reported (the sharer shares again).
-  Nothing runs without a valid token of the user.
+  Nothing runs without a valid token or web session of the user.
 - **Abuse.** Friend codes are single use and expire; a request needs the user's explicit
   confirmation; habits-server and this server rate-limit (link creation has an extra per-IP
   limit). Vault caps: 10 identities, 100 friends, 50 shares. All outbound calls pass the SSRF
@@ -176,7 +178,7 @@ type the password twice. This section records the review of that step.
 
 **What is created.** The same session as a sign-in on `/friend`: a freshly sealed JWE (own HKDF
 key) with `blobId`, `blobKey` and a new CSRF nonce in an `HttpOnly`, `SameSite=Strict` cookie,
-`Secure` over https, valid 15 minutes. Over https it is called `__Host-shares_session` (path `/`,
+`Secure` over https, valid 15 minutes and renewable (see below). Over https it is called `__Host-shares_session` (path `/`,
 no `Domain`), over plain http (local development) `shares_session` (path `/shares`).
 
 **Who can trigger it.** Only a `POST /authorize/consent` that passes all of these:
@@ -211,11 +213,27 @@ is the OAuth consent itself. The page names the client (a self-chosen name) and,
 works", the host the answer goes to; the session adds nothing to what such a client obtains.
 
 **Lingering session.** A user may not notice that they are signed in. The consent page says so, the
-session ends after 15 minutes and `/friend` offers to sign out. On a shared computer the next person
-could use it until then: they
-could see habit names and friends, remove them, delete the data or add their own phone as a friend
+session ends after 15 minutes without use and `/friend` offers to sign out. On a shared computer
+the next person could use it until then: they could see habit names and friends, remove them, delete the data or add their own phone as a friend
 (which shows them nothing, as this server never shares habits). A session is not limited to the
 scopes the client asked for: it belongs to the user, not to the client.
+
+## Renewing the web session
+
+The guided setup takes longer than some people need for 15 minutes, so use of the page renews the
+session (`POST /shares/api/session/extend`, session cookie, CSRF header and JSON body required).
+
+- Only input of the user (pointer or keyboard) renews it, at most every five minutes, and the
+  "Stay signed in" button of the warning. The automatic checks of the page never do, so a page
+  left open signs out after 15 minutes.
+- Every session ends one hour after the password was entered. The time of the sign-in is sealed
+  inside the cookie and is copied, never reset, on renewal.
+- The CSRF nonce stays the same, so other open tabs keep working.
+- There is no server-side session state: signing out deletes the cookie in that browser, but a
+  copy of an earlier cookie stays valid until its own expiry, never longer than the hour.
+- The page keeps the friend link it created (no secret, single use) and the CSRF nonce it belongs
+  to in `sessionStorage`, so that a reload does not use up further codes. The nonce alone is
+  useless without the cookie, and other origins can read neither.
 
 ## Residual risks
 
