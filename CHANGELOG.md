@@ -1,3 +1,9 @@
+## [3.9.0](https://github.com/improvemess/habits-mcp-server/compare/v3.8.0...v3.9.0) (2026-12-12)
+
+### Features
+
+* show a shared habit as a card in clients with MCP Apps ([#65](https://github.com/improvemess/habits-mcp-server/issues/65)) ([59f68f5](https://github.com/improvemess/habits-mcp-server/commit/59f68f5c2fa903479e0b624d56be07a88506ffeb)), closes [#53](https://github.com/improvemess/habits-mcp-server/issues/53)
+
 ## [3.8.0](https://github.com/improvemess/habits-mcp-server/compare/v3.7.0...v3.8.0) (2026-12-12)
 
 ### Features
