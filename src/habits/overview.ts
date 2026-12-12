@@ -1,19 +1,56 @@
 import {
   HabitOverviewService,
+  HabitSummaryService,
   ShareReaderService,
   ShareSyncService,
+  type EntryDateRange,
+  type HabitEntriesResult,
   type HabitListItem,
+  type HabitMetadata,
   type ShareConfig,
 } from '@improvemess/lib-habits-share';
 import { friendOfShare, sharedByText } from '../shares/shared-by.js';
 import type { VaultDocument } from '../vault/vault-document.js';
 
+/** A habit's entries with its master data (unit, target), which the lib's summary leaves out. */
+export type HabitDetails = HabitEntriesResult & { metadata?: HabitMetadata | undefined };
+
+class DetailedHabitOverview extends HabitOverviewService {
+  constructor(private readonly source: ShareReaderService) {
+    super(source, HabitSummaryService.createInstance());
+  }
+
+  public override async getEntries(
+    shares: ShareConfig[],
+    shareIdOrLabel: string,
+    since?: number,
+    range?: EntryDateRange,
+  ): Promise<HabitDetails | undefined> {
+    let metadata: HabitMetadata | undefined;
+    // Keeps what the lib reads anyway, instead of asking the habits-server twice.
+    const reader = {
+      readShareOrFail: async (
+        ...args: Parameters<ShareReaderService['readShareOrFail']>
+      ): ReturnType<ShareReaderService['readShareOrFail']> => {
+        const shared = await this.source.readShareOrFail(...args);
+        metadata = shared.metadata;
+        return shared;
+      },
+    } as unknown as ShareReaderService;
+    const result = await HabitOverviewService.createInstance(reader).getEntries(
+      shares,
+      shareIdOrLabel,
+      since,
+      range,
+    );
+    return result === undefined ? undefined : { ...result, metadata };
+  }
+}
+
 /** A habit overview service whose every outbound request goes through `fetchImpl`. */
 export function createHabitOverview(fetchImpl: typeof fetch): HabitOverviewService {
   const sync = ShareSyncService.createInstance(fetchImpl);
-  return HabitOverviewService.createInstance(
-    ShareReaderService.createInstance(undefined, undefined, sync),
-  );
+  return new DetailedHabitOverview(ShareReaderService.createInstance(undefined, undefined, sync));
 }
 
 /** The lib's view of every share of a vault, with the name of the friend who shared it. */

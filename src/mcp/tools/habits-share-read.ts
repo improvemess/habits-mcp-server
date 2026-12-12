@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   DecryptionFailedError,
+  InvalidDateRangeError,
   ShareAccessError,
   toTsv,
   tsvCell,
@@ -10,7 +11,8 @@ import {
   type HabitOverviewService,
   type ShareConfig,
 } from '@improvemess/lib-habits-share';
-import { redactSecrets, toShareConfigs } from '../../habits/overview.js';
+import { findHabit, type HabitSearch } from '../../habits/find-habit.js';
+import { redactSecrets, toShareConfigs, type HabitDetails } from '../../habits/overview.js';
 import { SCOPE_MANAGE, SCOPE_READ } from '../../oauth/scopes.js';
 import { openVault, VaultDecryptError, type VaultLimits } from '../../vault/seal.js';
 import type { VaultStore } from '../../vault/vault-store.js';
@@ -84,6 +86,41 @@ const fieldsInput = z
   .optional()
   .describe('Fields (columns) to return. Omit for a small default set.');
 
+const UNKNOWN_HABIT = 'Unknown shared habit. See habits_share_list for what is shared.';
+
+/** Names and texts come from friends: no tabs or line breaks inside a table. */
+function cellText(value: unknown): string {
+  return tsvCell(value).replace(/\s+/g, ' ');
+}
+
+function summaryTable(result: HabitDetails): string {
+  const meta = result.metadata;
+  const columns: Record<string, unknown> = {
+    shareId: result.shareId,
+    label: result.label,
+    sharedBy: result.sharedBy,
+    status: result.status,
+    revision: result.revision,
+    currentStatus: result.currentStatus,
+    lastCheckInDate: result.lastCheckInDate,
+    currentStreakDays: result.currentStreakDays,
+    completionRateLast30Days: result.completionRateLast30Days,
+    name: meta?.name,
+    type: meta?.type,
+    unit: meta?.unit,
+    target: meta?.target,
+    targetType: meta?.targetType,
+    targetUpper: meta?.targetUpper,
+    frequency:
+      meta === undefined
+        ? undefined
+        : `${meta.frequencyNumerator} per ${meta.frequencyDenominator} days`,
+  };
+  return [Object.keys(columns).join('\t'), Object.values(columns).map(cellText).join('\t')].join(
+    '\n',
+  );
+}
+
 function text(
   message: string,
   isError = false,
@@ -105,6 +142,28 @@ function hostOf(url: string): string {
   } catch {
     return '';
   }
+}
+
+/** The answer when the habit the user means is not exactly one. */
+function describeSearch(search: Exclude<HabitSearch, { kind: 'found' }>): ReturnType<typeof text> {
+  if (search.kind === 'unknown-friend') {
+    const friends =
+      search.friends.length === 0
+        ? 'No friend is known for what is shared.'
+        : `Friends who share with you: ${search.friends.join(', ')}.`;
+    return text(`No shared habit from a friend of that name. ${friends}`, true);
+  }
+  const table = toTsv(
+    search.candidates.map((c) => ({
+      shareId: c.shareId,
+      name: cellText(c.name),
+      sharedBy: cellText(c.sharedBy),
+    })),
+    ['shareId', 'name', 'sharedBy'],
+  );
+  return search.kind === 'several'
+    ? text(`Several shared habits match. Call again with one of these share ids.\n${table}`)
+    : text(`No shared habit matches. These are shared with you:\n${table}`, true);
 }
 
 async function loadShares(vaultStore: VaultStore, limits?: VaultLimits): Promise<Loaded> {
@@ -211,21 +270,25 @@ export function registerReadTools(
     'habits_share_get_entries',
     {
       title: 'Read habit entries',
-      description: 'Get the days and a status summary of one shared habit',
+      description:
+        'Get the days of one shared habit, with its unit, target and status summary. Say which ' +
+        'habit by its name, share id or label, and add the friend if several friends share one ' +
+        'like it. If several habits match, the candidates are returned. Use from/to for a period ' +
+        '("this week", "in November"); the summary (streak, completion rate) describes today, ' +
+        'not the period. Days without a row have no entry.',
       inputSchema: {
-        habit: z.string().describe('A share id or its label (see habits_share_list)'),
-        since: z
-          .number()
-          .int()
-          .optional()
-          .describe('Only return entries with a higher revision than this'),
+        habit: z.string().min(1).max(200).describe('Habit name, share id or label'),
+        friend: z.string().min(1).max(100).optional().describe('Name of the friend who shares it'),
+        from: z.string().optional().describe('First day, YYYY-MM-DD (inclusive)'),
+        to: z.string().optional().describe('Last day, YYYY-MM-DD (inclusive)'),
         fields: fieldsInput,
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ habit, since, fields }) => {
+    async ({ habit, friend, from, to, fields }) => {
       requireMcpScope(SCOPE_READ);
       const notice = await inboxNotice(deps.inbox, requireMcpBlob());
+      const notices = notice === undefined ? [] : [{ type: 'text' as const, text: notice }];
       const loaded = await loadShares(deps.vaultStore, deps.limits);
       if ('failure' in loaded) {
         return loaded.failure;
@@ -233,10 +296,22 @@ export function registerReadTools(
       if (loaded.shares.length === 0) {
         return text([NOTHING_SHARED, ...(notice === undefined ? [] : [notice])].join('\n'), true);
       }
-      let result;
+      const search = await findHabit(deps.habitOverview, loaded.shares, habit, friend);
+      if (search.kind !== 'found') {
+        const answer = describeSearch(search);
+        return { ...answer, content: [...answer.content, ...notices] };
+      }
+      const { shareId } = search.share;
+      let result: HabitDetails | undefined;
       try {
-        result = await deps.habitOverview.getEntries(loaded.shares, habit, since);
+        result = await deps.habitOverview.getEntries([search.share], shareId, undefined, {
+          from,
+          to,
+        });
       } catch (err) {
+        if (err instanceof InvalidDateRangeError) {
+          return text(err.message, true);
+        }
         const mapped = mapFailure(
           err instanceof ShareAccessError
             ? err.reason
@@ -245,36 +320,20 @@ export function registerReadTools(
               : undefined,
         );
         if (mapped !== undefined) {
-          const share = loaded.shares.find((s) => s.shareId === habit || s.label === habit);
-          const subject = share ?? { shareId: habit, label: habit };
-          return text(`status: ${mapped.status}. ${mapped.advice(subject)}`, true);
+          return text(`status: ${mapped.status}. ${mapped.advice(search.share)}`, true);
         }
         const detail =
           err instanceof Error ? redactSecrets(err.message, loaded.shares) : 'Unknown error';
         return text(`The shared habit could not be reached or opened: ${detail}`, true);
       }
       if (result === undefined) {
-        return text('Unknown shared habit. See habits_share_list for the share ids.', true);
+        return text(UNKNOWN_HABIT, true);
       }
-      const summary = [
-        'shareId\tlabel\tsharedBy\tstatus\trevision\tcurrentStatus\tlastCheckInDate\tcurrentStreakDays\tcompletionRateLast30Days',
-        [
-          result.shareId,
-          result.label,
-          tsvCell(result.sharedBy),
-          result.status,
-          result.revision,
-          result.currentStatus,
-          tsvCell(result.lastCheckInDate),
-          result.currentStreakDays,
-          result.completionRateLast30Days,
-        ].join('\t'),
-      ].join('\n');
       return {
         content: [
-          { type: 'text' as const, text: summary },
+          { type: 'text' as const, text: summaryTable(result) },
           { type: 'text' as const, text: toTsv(result.entries, fields ?? DEFAULT_ENTRY_FIELDS) },
-          ...(notice === undefined ? [] : [{ type: 'text' as const, text: notice }]),
+          ...notices,
         ],
       };
     },

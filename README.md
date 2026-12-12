@@ -57,8 +57,13 @@ only a small default set of columns is returned.
   list; the text below the table says what to do, naming the friend. With nothing shared the answer
   says how to set it up, with the link to `/friend`. A token with `habits-share:manage` only gets
   what is stored (`shareId,label,sharedBy,serverHost,addedAt`), nothing is decrypted.
-- `habits_share_get_entries` (`habit` = share id or label, optional `since` revision): a one-row
-  summary plus a table of entries (`date,state,value`).
+- `habits_share_get_entries`: the days of one habit, for questions like "How did Anna do with
+  running this week?". `habit` is the habit's name (or part of it), share id or label, `friend`
+  narrows it to one friend, `from` / `to` (`YYYY-MM-DD`, inclusive) to a period. If several habits
+  match, the candidates are returned; if none, what there is. The answer is a one-row summary with
+  `unit`, `target`, `targetType`, `targetUpper` and `frequency` to read the values, plus a table of
+  entries (`date,state,value`). Streak and completion rate describe today, not the period. The
+  period is applied after decryption; the habits-server does not learn it.
 
 ## Security
 
