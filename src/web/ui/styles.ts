@@ -72,6 +72,14 @@ summary{min-height:48px;line-height:48px;font-weight:700;font-size:.8125rem;colo
 .friend{display:flex;align-items:center;gap:12px;min-height:56px}
 .card-title{margin:0;color:var(--text);font-size:1.0625rem;line-height:1.45;min-width:0;overflow-wrap:anywhere}
 .chip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.75rem;font-weight:700;background:var(--warn-soft);color:var(--warn-ink)}
+.chip.ok{background:var(--ok-soft);color:var(--ok-ink)}
+.friend .chip{margin-left:auto;flex:none}
+.friend+.btn{margin-top:8px}
+.emojis{display:flex;flex-wrap:wrap;justify-content:center;row-gap:16px;list-style:none;padding:0;margin:0}
+.emojis li{position:relative;width:25%;min-width:0;text-align:center}
+.emojis .e{display:block;font-size:40px;line-height:1.25}
+.emojis .n{display:block;font-size:.6875rem;color:var(--muted);hyphens:auto}
+#request-emoji-card{padding-left:4px;padding-right:4px}
 .list .asking,.asking .confirm{flex-basis:100%}
 .confirm p{margin:8px 0}
 .confirm .btn+.btn{margin:0 0 0 8px}

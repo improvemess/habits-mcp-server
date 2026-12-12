@@ -37,7 +37,8 @@ can still read your habits while a request is processed.
 | Web session for the friends page  | Keep you signed in on `/friend` | An encrypted cookie in your browser, 15 minutes, renewed up to 1 hour while you use it; also set when you allow an app |
 | Friend link on the friends page   | Survive a reload of the page    | In your browser (`sessionStorage`) until you sign out or close the tab                                                 |
 | Identity keys (friends path)      | Receive grants as a friend      | Inside the encrypted list: private and public keys of one identity per habits-server                                   |
-| Pinned friends (friends path)     | Verify who sends you grants     | Inside the encrypted list: the public keys and fingerprint of each friend, a label                                     |
+| Pinned friends (friends path)     | Verify who sends you grants     | Inside the encrypted list: the public keys and fingerprint of each friend, a label, whether you checked them           |
+| Emoji comparison values           | Compare emojis with your phone  | Inside the encrypted list: one random value per friend link, until no request can use it (about 8 days)                |
 | Friend sessions and pending lists | Confirm requests, fetch grants  | Server memory only, a few minutes; the page asks habits-server each time                                               |
 | Habit data of your shares         | Answer your request             | Server memory while the request is processed; not written to disk                                                      |
 | Access logs                       | Operation, abuse defence        | Method, path without query, status, time and client address, as the operator keeps them                                |

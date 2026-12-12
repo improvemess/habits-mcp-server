@@ -33,6 +33,45 @@ function entry(n: number, label?: string): ShareEntry {
   };
 }
 
+const record = (i: number, lock?: { requesterFingerprint: string; requesterNonce: string }) => ({
+  serverBaseUrl: 'https://habits.example.com',
+  issuerFingerprint: '1'.repeat(60),
+  issuerNonce: 'n'.repeat(43),
+  commitment: `${i}`.padEnd(43, 'c'),
+  code: 'Zq3v1mT0cX8yWb2nA5rK4g',
+  expiresAt: '2027-01-01T00:00:00.000Z',
+  ...(lock === undefined ? {} : { lock }),
+});
+
+describe('vault with verification records', () => {
+  const key = randomBytes(32);
+  const id = 'blob';
+
+  it('is written as version 3 only while it holds records', () => {
+    const doc = {
+      ...emptyVault(),
+      verifications: [record(1), record(2, { requesterFingerprint: 'f', requesterNonce: 'n' })],
+    };
+    const sealed = sealVault(doc, key, id);
+    expect(sealed[0]).toBe(3);
+    expect(openVault(sealed, key, id)).toEqual(doc);
+    expect(sealVault(emptyVault(), key, id)[0]).toBe(2);
+  });
+
+  it('keeps within the size budget with every cap used up', () => {
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        record(i, { requesterFingerprint: '2'.repeat(60), requesterNonce: 'r'.repeat(43) }),
+      );
+    expect(sealVault({ ...emptyVault(), verifications: many(20) }, key, id).length).toBeLessThan(
+      12 * 1024,
+    );
+    expect(() => sealVault({ ...emptyVault(), verifications: many(21) }, key, id)).toThrow(
+      VaultLimitError,
+    );
+  });
+});
+
 describe('seal/open', () => {
   it('round-trips', () => {
     const entries = [entry(1, 'a'), entry(2)];

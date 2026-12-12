@@ -47,7 +47,8 @@ ${card(
     banner('ai', t.landingAi) +
     `<a id="app-link" class="btn primary" href="#">${t.openInApp}</a>` +
     `<a class="btn" href="${APP_RELEASES}" rel="noopener noreferrer">${t.getApp}</a>` +
-    `<p id="landing-fp-row">${t.safetyNumber}: <code id="landing-fp" class="digits"></code>${t.landingCompare}</p>`,
+    `<p id="landing-emojis" hidden>${t.landingEmojis}</p>` +
+    `<p id="landing-fp-row">${t.safetyNumber}: <code id="landing-fp" class="digits"></code><span id="landing-compare">${t.landingCompare}</span></p>`,
 )}
 ${button('landing-manage', 'text', t.landingManage)}
 </section>`;
@@ -84,6 +85,7 @@ function add(t: Words): string {
       `<a id="open-app" class="btn" href="#">${t.openInApp}</a>` +
       button('copy', 'text', t.copyLink) +
       `<p id="waiting" class="center small muted" role="status"></p>` +
+      `<div id="link-warning" class="banner warn" role="alert" hidden>${t.emojiCheckLost}</div>` +
       details(t.details, `<p>${t.linkFingerprint}: <code id="link-fp" class="digits"></code></p>`) +
       `</div>` +
       card(
@@ -98,17 +100,25 @@ function add(t: Words): string {
   );
 }
 
-/** Step 2: the request of the phone. Accepting is always the user's own click. */
+/**
+ * Step 2, and the later comparison of an unchecked friend: seven emojis, or the safety number where
+ * only that is possible. Answering is always the user's own click.
+ */
 function request(t: Words): string {
   return view(
     'request',
-    steps(t, 2) +
-      heading(t.compareTitle) +
+    `<div id="request-steps">${steps(t, 2)}</div>` +
+      `<h2 id="request-title" tabindex="-1"></h2>` +
       `<p id="request-question"></p>` +
-      card('<code id="request-number" class="digits center"></code>') +
-      `<p class="small muted">${t.compareHint}</p>` +
+      `<div id="request-warning" class="banner error" role="alert" hidden></div>` +
+      `<div id="request-reason" class="banner warn" role="status" hidden></div>` +
+      `<div id="request-emoji-card" class="card"><ul id="request-emojis" class="emojis"></ul></div>` +
+      `<div id="request-number-card" class="card"><code id="request-number" class="digits center"></code></div>` +
+      `<details id="request-details"><summary>${t.details}</summary><p>${t.safetyNumber}: <code id="request-detail-number" class="digits"></code></p></details>` +
+      `<p id="request-hint" class="small muted"></p>` +
       button('match', 'primary', t.match) +
-      button('no-match', 'danger', t.noMatch),
+      button('no-match', 'danger', t.noMatch) +
+      button('later', 'text', t.later),
   );
 }
 
@@ -119,6 +129,7 @@ function share(t: Words): string {
     steps(t, 3) +
       heading(t.shareTitle) +
       banner('ok', `<strong>${t.connected}</strong>${t.shareIntro}`) +
+      `<div id="share-unchecked" class="banner warn" hidden>${t.shareUnchecked}</div>` +
       card(
         `<ol class="list"><li>1. ${t.shareOpen}</li><li>2. ${t.shareTap}</li>` +
           `<li><span>3. <span id="share-name"></span></span></li></ol>`,

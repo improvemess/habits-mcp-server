@@ -92,10 +92,15 @@ export const en = {
     noApp: 'No app yet?',
     tryAgain: 'Try again',
     backToOverview: 'Back to overview',
-    compareTitle: 'Compare the safety number',
-    compareHint: 'Say that they match only if every digit is the same.',
     match: 'They match',
     noMatch: "They don't match",
+    later: 'Later',
+    shareUnchecked:
+      'Not checked yet. Compare under "Friends and their habits" before you share anything private.',
+    emojiCheckLost:
+      'This server offered the emoji comparison before and does not now. You can still compare the safety number. If you did not expect this, do not connect.',
+    landingEmojis:
+      'After you send the request, the app and the assistant page show seven emojis. Compare them.',
     shareTitle: 'Share a habit',
     connected: 'Connected',
     shareIntro: 'Now share a habit in the app.',
@@ -132,7 +137,32 @@ export const en = {
     waiting: 'Works once, until {date}. Waiting for your phone...',
     copied: 'Link copied.',
     copyFailed: 'Copying did not work.',
-    wants: '{name} wants to connect. Does your phone show the same safety number?',
+    compareEmojisTitle: 'Compare emojis',
+    compareNumberTitle: 'Compare the safety number',
+    wants: '{name} wants to connect.',
+    wantsEmojis: '{name} wants to connect. Does your phone show the same, in the same order?',
+    wantsNumber: '{name} wants to connect. Does your phone show the same safety number?',
+    sameEmojisLater: 'Does {name} show the same, in the same order?',
+    sameNumberLater: 'Does {name} show the same safety number?',
+    emojiHint:
+      'Say that they match only if all seven are the same. The phone shows them a moment after this page does.',
+    numberHint: 'Say that they match only if every digit is the same.',
+    position: '{n} of 7:',
+    notOffered:
+      'The other side did not take part in the emoji comparison, for example an older app. Compare the safety number. If the phone shows emojis, do not accept.',
+    unavailableCheck: 'The comparison could not be prepared yet. This page tries again by itself.',
+    refused:
+      'Warning: this request failed a security check. Somebody may be in between. Do not accept it.',
+    noMatch: "They don't match",
+    decline: 'Decline',
+    mismatch:
+      'Not connected, nothing was shared. A difference means that somebody may be in between, or that the request did not come from your phone. Try again with a new code. If it happens again, do not connect over this network.',
+    mismatchRemoved:
+      'Friend removed. A difference means that somebody may be in between, or that this was not your phone. If you shared habits with this assistant, stop sharing them in the app and also change their keys.',
+    checked: 'Checked',
+    notChecked: 'Not checked',
+    compare: 'Compare emojis',
+    nowChecked: 'Checked.',
     friendWithoutName: 'Friend without a name',
     declined: 'Not connected. Nothing was shared.',
     turnOn: 'Turn on {name}',
@@ -173,7 +203,8 @@ export const en = {
     ambiguousShare: 'Several shared habits match.',
     confirmRequired: 'Confirm the deletion.',
     internal: 'Something went wrong. Try again.',
-    fingerprintMismatch: 'The safety number does not match this request. Compare it again.',
+    fingerprintMismatch: 'This does not match the request any more. Compare it again.',
+    verificationRefused: 'This request failed a security check. Do not accept it.',
     notFound: 'This request or friend does not exist (anymore).',
     requestClosed: 'This request is no longer open.',
     persistFailed:

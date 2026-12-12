@@ -138,12 +138,17 @@ share key in the clear.
 - **Key swap at first contact.** A malicious habits-server (or anyone who can rewrite the friends
   link) could present a wrong key. Mitigations: the fingerprint is recomputed locally from the
   keys and never taken from the server's claim; the link carries it so the app can pin it; the
-  user compares it by eye in both directions; this server's side is always manual (a friend
-  request is accepted only on `/friend`, by the user answering "They match" to the number shown
-  there, and the
-  accept call is rejected if the fingerprint differs from the current request). A link whose
-  fingerprint the server contradicts is never issued. A modified link in transit remains the
-  residual risk the manual comparison covers.
+  user compares seven emojis (or the safety number) on both sides; this server's side is always
+  manual (a friend request is accepted only on `/friend`, by the user answering "They match" to
+  what is shown there, or "Later", which leaves the friend marked as not checked), and the accept
+  call is rejected if that no longer belongs to the request. A link whose fingerprint the server
+  contradicts is never issued. A modified link in transit remains the residual risk the manual
+  comparison covers.
+- **Emoji comparison.** The emojis are short, so this server commits to a random value before it
+  sees the other one, and locks each value to one request in the vault before revealing it (see
+  [mcp-as-friend.md](mcp-as-friend.md)). The unrevealed values are sealed with the private keys. A
+  server that strips the values can only force the comparison of the safety number, which the page
+  announces.
 - **Pinned friends.** The root keys of an accepted friend are pinned in the vault. Grants are
   opened only if the sender device verifies from that root (endorsement chain checked locally with
   the lib), so a hostile habits-server cannot make this server accept a grant from a key it chose.
@@ -165,7 +170,7 @@ share key in the clear.
   Nothing runs without a valid token or web session of the user.
 - **Abuse.** Friend codes are single use and expire; a request needs the user's explicit
   confirmation; habits-server and this server rate-limit (link creation has an extra per-IP
-  limit). Vault caps: 10 identities, 100 friends, 50 shares. All outbound calls pass the SSRF
+  limit). Vault caps: 10 identities, 100 friends, 50 shares, 20 emoji records. All outbound calls pass the SSRF
   guard; typed errors never contain keys, tokens, codes or fingerprints of others.
 - **Revocation.** `access_revoked` shows as status `revoked`, `key_rotated` and an expired reader
   as `stale-key`, so a revoked friend's data stops at habits-server; this cannot take back what was
@@ -250,7 +255,7 @@ session (`POST /shares/api/session/extend`, session cookie, CSRF header and JSON
 - Deletion is a plain unlink of the vault file. Backups and copy-on-write file systems may keep
   old ciphertext; it stays useless without the `blobKey`, which is never stored.
 - A habits-server that withholds grants, or an attacker who rewrites a friends link and the
-  fingerprint in it together, is only caught by the user comparing fingerprints.
+  fingerprint in it together, is only caught by the user comparing emojis or fingerprints.
 - The in-memory request pipeline is not hardened against side channels on shared hosts.
 
 ## Status of issue 9

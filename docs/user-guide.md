@@ -91,12 +91,15 @@ phone has done its part:
 
 1. **Add to your phone.** The page shows a QR code: scan it with the Habits app (Friends, Add a
    friend, Scan a code) or with the camera of your phone. If you opened the page on the phone
-   itself, press **Open in the app**. The app shows the **safety number** (60 digits) of this
-   assistant; the page has it under "Details". Compare them, then confirm in the app.
-2. **Compare.** The page now asks whether your phone shows the same safety number as the one on
-   the page, this time the one of your phone. Press **They match** only if every digit is the
-   same, otherwise **They don't match**, which declines the request. Nothing is accepted by
-   itself, and only if the number you saw is still the current one. Requests wait up to 7 days.
+   itself, press **Open in the app**.
+2. **Compare the emojis.** The page shows seven emojis with their names, and so does your phone a
+   moment later. Press **They match** only if all seven are the same, in the same order. **They
+   don't match** declines the request: somebody may be between the two, or the request did not
+   come from your phone. **Later** connects without comparing; the friend is then marked **Not
+   checked**, with a button to compare at any time. The 60-digit **safety number** of your phone is
+   under "Details". With an older app (or habits-server) there are no emojis: the page says so and
+   shows the safety number to compare instead; do not accept if your phone shows emojis then.
+   Nothing is accepted by itself. Requests wait up to 7 days.
 3. **Share a habit** in the app: open a habit, tap Sharing and turn on the new friend
    ("AI assistant" unless you named it otherwise). The page shows the habit when it has arrived,
    usually within a minute or two. While the page is not open, the assistant fetches new habits

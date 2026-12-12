@@ -66,7 +66,11 @@ export const CLIENT_OVERVIEW = String.raw`
     var head = element('div', 'friend');
     head.appendChild(avatar(name, friend.friendshipId));
     head.appendChild(element('h3', 'card-title', name));
+    if (friend.pinned) { head.appendChild(element('span', friend.checked ? 'chip ok' : 'chip', friend.checked ? T.checked : T.notChecked)); }
     card.appendChild(head);
+    if (friend.verification) {
+      card.appendChild(button(friend.verification.status === 'digits' ? T.compareNumberTitle : T.compare, '', function () { state.comparing = friend.friendshipId; say('', false); render(); }));
+    }
     if (!friend.pinned) { card.appendChild(element('div', 'banner warn', T.notPinned)); }
     card.appendChild(habitList(habitsOf(friend.friendshipId)));
     var holder = element('div', '');
