@@ -150,7 +150,7 @@ The inbox can only be processed while a request carries the user's `blobKey`. Th
   long enough for typical gaps between uses, or the user shares again.
 
 Implemented in `src/inbox/inbox-service.ts` (`InboxService`), called at the start of
-`habits_share_list`, `habits_share_get_entries` and `list_shares`, only if the token has the
+`habits_share_list` and `habits_share_get_entries`, only if the token has the
 `habits-share:manage` scope:
 
 - Throttled to one run per vault per `INBOX_THROTTLE_SECONDS` (default 60); concurrent calls for a

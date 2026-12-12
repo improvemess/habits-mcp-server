@@ -80,7 +80,7 @@ describe('configurable vault limits', () => {
       label: 'x'.repeat(1500),
     }));
     await store.put(id.blobId, sealShares(big, id.blobKey, id.blobId, { maxBytes: 200_000 }));
-    const out = await tool(app, await bearer(id), 'list_shares', {});
+    const out = await tool(app, await bearer(id, [SCOPE_MANAGE]), 'habits_share_list', {});
     expect(out.isError).toBe(false);
     expect(out.text).toContain('s39');
     const read = await tool(app, await bearer(id), 'habits_share_list', {});
@@ -89,16 +89,16 @@ describe('configurable vault limits', () => {
 });
 
 describe('use keeps a vault alive (touch)', () => {
-  it('touches on list_shares, habits_share_list and the web list, not on unknown vaults', async () => {
+  it('touches on habits_share_list and the web list, not on unknown vaults', async () => {
     const { app, store } = setup();
     const id = newVaultIdentity();
     await updateShares(store, id.blobId, id.blobKey, () => [entry('a')]);
     const touch = vi.spyOn(store, 'touch');
-    await tool(app, await bearer(id), 'list_shares', {});
+    await tool(app, await bearer(id), 'habits_share_list', {});
     expect(touch).toHaveBeenCalledTimes(1);
     await tool(app, await bearer(id), 'habits_share_list', {});
     expect(touch).toHaveBeenCalledTimes(2);
-    await tool(app, await bearer(), 'list_shares', {});
+    await tool(app, await bearer(), 'habits_share_list', {});
     expect(touch).toHaveBeenCalledTimes(2);
     const s = await login(app);
     await updateShares(store, s.blob.blobId, s.blob.blobKey, () => [entry('a')]);
@@ -126,7 +126,9 @@ describe('delete_all_shares', () => {
     const out = await tool(app, auth, 'delete_all_shares', { confirm: true });
     expect(out.isError).toBe(false);
     expect(await store.get(id.blobId)).toBeUndefined();
-    expect((await tool(app, auth, 'list_shares', {})).text).toContain('No shares yet.');
+    expect((await tool(app, auth, 'habits_share_list', {})).text).toContain(
+      'Nothing is shared with you yet.',
+    );
   });
 
   it('does nothing without confirm=true', async () => {
@@ -177,8 +179,8 @@ describe('DELETE /shares/api/blob', () => {
     expect(res.body).toEqual({ deleted: true });
     expect(String(res.headers['set-cookie'])).toContain('1970');
     expect(await store.get(s.blob.blobId)).toBeUndefined();
-    expect((await tool(app, await bearer(s.blob), 'list_shares', {})).text).toContain(
-      'No shares yet.',
+    expect((await tool(app, await bearer(s.blob), 'habits_share_list', {})).text).toContain(
+      'Nothing is shared with you yet.',
     );
   });
 

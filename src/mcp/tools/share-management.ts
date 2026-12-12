@@ -1,8 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { McpError } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { config } from '../../config.js';
-import { SCOPE_MANAGE, SCOPE_READ } from '../../oauth/scopes.js';
+import { SCOPE_MANAGE } from '../../oauth/scopes.js';
 import {
   AmbiguousShareError,
   UnknownShareError,
@@ -12,7 +11,6 @@ import { sharedByText } from '../../shares/shared-by.js';
 import { VaultDecryptError, VaultLimitError } from '../../vault/seal.js';
 import { requireMcpBlob, requireMcpScope } from '../auth-context.js';
 import { describeDeregistration } from '../../identity/describe-deregistration.js';
-import { inboxNotice } from './inbox-notice.js';
 import type { ToolDeps } from './index.js';
 
 interface ToolResult {
@@ -31,10 +29,10 @@ function describeError(error: unknown): string {
     return error.message;
   }
   if (error instanceof VaultDecryptError) {
-    return 'Your share list could not be decrypted. Reconnect with the correct connect code.';
+    return 'The list of what is shared with you could not be decrypted. Connect again with your password.';
   }
   if (error instanceof VaultLimitError) {
-    return 'Your share list is full. Remove a share first.';
+    return 'Your list of shared habits is full. Remove one first.';
   }
   return 'Unexpected error.';
 }
@@ -56,30 +54,24 @@ async function guarded(run: () => Promise<string>): Promise<ToolResult> {
   }
 }
 
-function requireReadOrManage(): void {
-  try {
-    requireMcpScope(SCOPE_READ);
-  } catch {
-    requireMcpScope(SCOPE_MANAGE);
-  }
-}
-
-/** `remove_share`, `list_shares` and `delete_all_shares`. Shares are added by grants from friends. */
+/** `remove_share` and `delete_all_shares`. Shares are added by grants from friends. */
 export function registerShareManagementTools(server: McpServer, deps: ToolDeps): void {
-  const friendPage = new URL('/friend', config.publicBaseUrl).toString();
-  const howToAdd =
-    'To get shares, add this server as a friend in the Improvemess Habits app with a friends ' +
-    `link from ${friendPage} and share habits to it.`;
-
   server.registerTool(
     'remove_share',
     {
+      title: 'Remove a shared habit',
       description:
-        'Remove a share from your list by share id or label. Forgets the share key on this ' +
-        'server. Requires the habits-share:manage scope.',
+        'Stop reading one shared habit: removes it from your list by share id or label and ' +
+        'forgets its key on this server. To see it again it has to be shared again. Requires ' +
+        'the habits-share:manage scope.',
       inputSchema: {
-        share: z.string().min(1).max(200).describe('Share id (see list_shares) or exact label'),
+        share: z
+          .string()
+          .min(1)
+          .max(200)
+          .describe('Share id (see habits_share_list) or exact label'),
       },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     ({ share }) =>
       guarded(async () => {
@@ -92,11 +84,13 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
   server.registerTool(
     'delete_all_shares',
     {
+      title: 'Delete all shared data',
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
       description:
-        'Permanently delete your whole share list from this server: every share key and reader ' +
-        'token it holds. If this server is registered as a friend on a habits-server, its device ' +
-        'key and friendships are removed there first. This cannot be undone; your friends would have to share their habits with this server ' +
-        'again. Your connect code and tokens keep working but find an empty list. You must pass ' +
+        'Permanently delete everything shared with you from this server, with every key. If ' +
+        "this assistant is somebody's friend, those friendships end and its key is removed " +
+        'there first. This cannot be undone; friends would have to share their habits again. ' +
+        'Your password and tokens keep working but find an empty list. You must pass ' +
         'confirm=true. Requires the habits-share:manage scope.',
       inputSchema: {
         confirm: z.boolean().describe('Must be true to confirm the irreversible deletion'),
@@ -113,30 +107,6 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
           'All your shares were deleted from this server.',
           ...describeDeregistration(report),
         ].join('\n');
-      }),
-  );
-
-  server.registerTool(
-    'list_shares',
-    {
-      description:
-        'List your shares: share id, label, who shared it, habits-server host and when it was ' +
-        'added. Never ' +
-        `shows keys or tokens. ${howToAdd} Requires the habits-share:read or ` +
-        'habits-share:manage scope.',
-      inputSchema: {},
-    },
-    () =>
-      guarded(async () => {
-        requireReadOrManage();
-        const blob = requireMcpBlob();
-        const notice = await inboxNotice(deps.inbox, blob);
-        const shares = await deps.shares.listShares(blob);
-        const list =
-          shares.length === 0
-            ? `No shares yet. ${howToAdd}`
-            : JSON.stringify(shares.map(toolShare));
-        return notice === undefined ? list : `${notice}\n${list}`;
       }),
   );
 }
