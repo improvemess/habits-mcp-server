@@ -1,3 +1,13 @@
+## [3.8.0](https://github.com/improvemess/habits-mcp-server/compare/v3.7.0...v3.8.0) (2026-12-12)
+
+### Features
+
+* query habit entries by date and friend ([#63](https://github.com/improvemess/habits-mcp-server/issues/63)) ([830ae71](https://github.com/improvemess/habits-mcp-server/commit/830ae71fc4d60b18a94dc9a805f3d7465c81d3a1)), closes [#52](https://github.com/improvemess/habits-mcp-server/issues/52)
+
+### Bug Fixes
+
+* stop exporting an internal type that failed the lint job ([#64](https://github.com/improvemess/habits-mcp-server/issues/64)) ([e90d810](https://github.com/improvemess/habits-mcp-server/commit/e90d810eedab90b64124ae338e5f23baa15f3910))
+
 ## [3.7.0](https://github.com/improvemess/habits-mcp-server/compare/v3.6.0...v3.7.0) (2026-12-12)
 
 ### Features
