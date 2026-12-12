@@ -3,7 +3,12 @@ import { McpError } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { config } from '../../config.js';
 import { SCOPE_MANAGE, SCOPE_READ } from '../../oauth/scopes.js';
-import { AmbiguousShareError, UnknownShareError } from '../../shares/share-management.js';
+import {
+  AmbiguousShareError,
+  UnknownShareError,
+  type ShareSummary,
+} from '../../shares/share-management.js';
+import { sharedByText } from '../../shares/shared-by.js';
 import { VaultDecryptError, VaultLimitError } from '../../vault/seal.js';
 import { requireMcpBlob, requireMcpScope } from '../auth-context.js';
 import { describeDeregistration } from '../../identity/describe-deregistration.js';
@@ -32,6 +37,12 @@ function describeError(error: unknown): string {
     return 'Your share list is full. Remove a share first.';
   }
   return 'Unexpected error.';
+}
+
+/** The share as the assistant sees it: the friend by name, not by friendship id. */
+function toolShare({ friend, ...share }: ShareSummary): object {
+  const sharedBy = sharedByText(friend);
+  return sharedBy === undefined ? share : { ...share, sharedBy };
 }
 
 async function guarded(run: () => Promise<string>): Promise<ToolResult> {
@@ -74,7 +85,7 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
       guarded(async () => {
         requireMcpScope(SCOPE_MANAGE);
         const removed = await deps.shares.removeShare(requireMcpBlob(), share);
-        return `Share removed.\n${JSON.stringify(removed)}`;
+        return `Share removed.\n${JSON.stringify(toolShare(removed))}`;
       }),
   );
 
@@ -109,7 +120,8 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
     'list_shares',
     {
       description:
-        'List your shares: share id, label, habits-server host and when it was added. Never ' +
+        'List your shares: share id, label, who shared it, habits-server host and when it was ' +
+        'added. Never ' +
         `shows keys or tokens. ${howToAdd} Requires the habits-share:read or ` +
         'habits-share:manage scope.',
       inputSchema: {},
@@ -120,7 +132,10 @@ export function registerShareManagementTools(server: McpServer, deps: ToolDeps):
         const blob = requireMcpBlob();
         const notice = await inboxNotice(deps.inbox, blob);
         const shares = await deps.shares.listShares(blob);
-        const list = shares.length === 0 ? `No shares yet. ${howToAdd}` : JSON.stringify(shares);
+        const list =
+          shares.length === 0
+            ? `No shares yet. ${howToAdd}`
+            : JSON.stringify(shares.map(toolShare));
         return notice === undefined ? list : `${notice}\n${list}`;
       }),
   );

@@ -4,7 +4,8 @@ import { createApp } from '../app.js';
 import { MemoryVaultStore } from '../vault/memory-vault-store.js';
 import { generateConnectCode, parseConnectCode } from '../connect-code/connect-code.js';
 import { deriveFromConnectCode } from '../vault/derive.js';
-import { updateShares } from '../vault/update-shares.js';
+import { updateShares, updateVault } from '../vault/update-shares.js';
+import type { HabitOverviewService } from '@improvemess/lib-habits-share';
 import { sealToken } from '../oauth/token-codec.js';
 
 const SECRET_KEY = 'SECRETKEYSECRETKEYSECRETKEY';
@@ -12,7 +13,15 @@ const READER_TOKEN = 'reader-token-secret';
 
 function setup(): { app: ReturnType<typeof createApp>; store: MemoryVaultStore } {
   const store = new MemoryVaultStore();
-  return { app: createApp({ vaultStore: store }), store };
+  // The habit name can only be read from the habits-server: faked here.
+  const habitOverview = {
+    listShares: vi.fn((shares: { shareId: string }[]) =>
+      Promise.resolve(
+        shares.map((s) => ({ shareId: s.shareId, name: 'Running', status: 'active' })),
+      ),
+    ),
+  } as unknown as HabitOverviewService;
+  return { app: createApp({ vaultStore: store, habitOverview }), store };
 }
 
 interface Login {
@@ -185,6 +194,8 @@ describe('list and remove', () => {
           label: 'Anna',
           serverHost: 'habits.example.com',
           addedAt: '2026-01-01T00:00:00.000Z',
+          name: 'Running',
+          status: 'active',
         },
       ],
     });
@@ -197,6 +208,63 @@ describe('list and remove', () => {
     const after = await request(app).get('/shares/api/shares').set('Cookie', s.cookie);
     expect(after.body).toEqual({ shares: [] });
     await remove().expect(404);
+  });
+
+  it('names the friend who shared it, but no key of the friend', async () => {
+    const { app, store } = setup();
+    const s = await login(app);
+    const blob = deriveFromConnectCode(parseConnectCode(s.code) ?? new Uint8Array());
+    await updateVault(store, blob.blobId, blob.blobKey, (doc) => ({
+      ...doc,
+      friends: [
+        {
+          friendId: 'fr-1',
+          serverBaseUrl: 'https://habits.example.com',
+          fingerprint: '1'.repeat(60),
+          x25519PublicKey: 'PUBLICKEY',
+          ed25519PublicKey: 'PUBLICKEY',
+          addedAt: '2026-01-01T00:00:00.000Z',
+          label: 'Anna',
+        },
+      ],
+      shares: [
+        {
+          shareId: 'share-2',
+          serverBaseUrl: 'https://habits.example.com',
+          readerToken: READER_TOKEN,
+          key: SECRET_KEY,
+          addedAt: '2026-01-01T00:00:00.000Z',
+          source: 'grant',
+          friendId: 'fr-1',
+        },
+      ],
+    }));
+    const list = await request(app).get('/shares/api/shares').set('Cookie', s.cookie).expect(200);
+    expect(list.body).toEqual({
+      shares: [
+        expect.objectContaining({
+          name: 'Running',
+          friend: { friendshipId: 'fr-1', name: 'Anna' },
+        }),
+      ],
+    });
+    expect(list.text).not.toContain(SECRET_KEY);
+    expect(list.text).not.toContain(READER_TOKEN);
+    expect(list.text).not.toContain('PUBLICKEY');
+  });
+
+  it('says which habit cannot be read any more', async () => {
+    const store = new MemoryVaultStore();
+    const habitOverview = {
+      listShares: vi.fn(() =>
+        Promise.resolve([{ shareId: 'share-1', status: 'error', errorReason: 'access-revoked' }]),
+      ),
+    } as unknown as HabitOverviewService;
+    const app = createApp({ vaultStore: store, habitOverview });
+    const s = await login(app);
+    await seedInviteShare(store, s);
+    const list = await request(app).get('/shares/api/shares').set('Cookie', s.cookie).expect(200);
+    expect((list.body as { shares: { status: string }[] }).shares[0]?.status).toBe('revoked');
   });
 
   it('keeps users apart', async () => {

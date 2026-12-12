@@ -128,6 +128,12 @@ again and remove the old entry if it is still listed. The share button for MCP
 assistants in current app versions still creates an invite link and opens a page that no longer
 exists; use the friends link instead.
 
+## Who shared a habit
+
+The assistant and the web page show each habit's name and the friend who shared it ("a friend
+without a name" if they chose none). Shares that arrived before this was recorded, and shares from
+old invite links, show no friend; if your friend shares the habit again, it is recorded.
+
 ## Remove shares
 
 On the web page `<instance>/friend` use the remove button next to a share, or ask the assistant to

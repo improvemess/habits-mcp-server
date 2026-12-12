@@ -11,9 +11,9 @@ import {
   type ShareConfig,
 } from '@improvemess/lib-habits-share';
 import { config } from '../../config.js';
-import { redactSecrets, toShareConfig } from '../../habits/overview.js';
+import { redactSecrets, toShareConfigs } from '../../habits/overview.js';
 import { SCOPE_READ } from '../../oauth/scopes.js';
-import { openShares, VaultDecryptError, type VaultLimits } from '../../vault/seal.js';
+import { openVault, VaultDecryptError, type VaultLimits } from '../../vault/seal.js';
 import type { VaultStore } from '../../vault/vault-store.js';
 import type { InboxService } from '../../inbox/inbox-service.js';
 import { requireMcpBlob, requireMcpScope } from '../auth-context.js';
@@ -22,6 +22,7 @@ import { inboxNotice } from './inbox-notice.js';
 const DEFAULT_LIST_FIELDS: (keyof HabitListItem)[] = [
   'shareId',
   'label',
+  'sharedBy',
   'status',
   'name',
   'currentStatus',
@@ -76,7 +77,7 @@ async function loadShares(vaultStore: VaultStore, limits?: VaultLimits): Promise
     return { shares: [] };
   }
   try {
-    const shares = openShares(sealed, blobKey, blobId, limits).map(toShareConfig);
+    const shares = toShareConfigs(openVault(sealed, blobKey, blobId, limits));
     await vaultStore.touch(blobId);
     return { shares };
   } catch (err) {
@@ -183,10 +184,11 @@ export function registerReadTools(
         return text('Unknown share', true);
       }
       const summary = [
-        'shareId\tlabel\tstatus\trevision\tcurrentStatus\tlastCheckInDate\tcurrentStreakDays\tcompletionRateLast30Days',
+        'shareId\tlabel\tsharedBy\tstatus\trevision\tcurrentStatus\tlastCheckInDate\tcurrentStreakDays\tcompletionRateLast30Days',
         [
           result.shareId,
           result.label,
+          tsvCell(result.sharedBy),
           result.status,
           result.revision,
           result.currentStatus,

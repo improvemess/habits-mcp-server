@@ -33,7 +33,7 @@ was shared with them. Invite links are not supported.
 | Tool                | Scope                               | Purpose                                                                 |
 | ------------------- | ----------------------------------- | ----------------------------------------------------------------------- |
 | `remove_share`      | `habits-share:manage`               | Remove a share by share id or exact label                               |
-| `list_shares`       | `habits-share:read` or `...:manage` | List share id, label, habits-server host and date added                 |
+| `list_shares`       | `habits-share:read` or `...:manage` | List share id, label, friend, habits-server host and date added         |
 | `delete_all_shares` | `habits-share:manage`               | Delete your whole share list from the server (`confirm: true` required) |
 
 There is no tool that adds shares. Open `<PUBLIC_BASE_URL>/friend`, connect the Habits app once
@@ -48,7 +48,7 @@ Both read tools need the `habits-share:read` scope, aggregate over all shares in
 as TSV with a header row. Both take an optional `fields` array; without it only a small default
 set of columns is returned.
 
-- `habits_share_list`: one row per share (default `shareId,label,status,name,currentStatus,currentStreakDays`).
+- `habits_share_list`: one row per share (default `shareId,label,sharedBy,status,name,currentStatus,currentStreakDays`).
   A share that is revoked or unreachable is listed with status `error` and does not fail the list.
   An empty vault yields only the header row.
 - `habits_share_get_entries` (`habit` = share id or label, optional `since` revision): a one-row
@@ -132,8 +132,9 @@ link, confirm and remove friends, list and remove shares and delete all your dat
   `X-Frame-Options: DENY`. Login (10 per 15 minutes) and write requests (30) are rate limited.
 - **API** (`/shares/api/*`): `POST login`, `POST logout`, `GET session`, `GET shares`,
   `DELETE shares/:shareId`, `DELETE blob` (body `{"confirm": true}`; deletes the whole vault and
-  ends the session) and the `friend/*` endpoints. The list shows label, server host and date,
-  never keys or tokens.
+  ends the session) and the `friend/*` endpoints. The list shows habit name, friend,
+  server host and date, never keys or tokens. Habit names are encrypted, so they are read from the
+  habits-server while the list is requested.
 
 ## Configuration
 
