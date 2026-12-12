@@ -93,7 +93,8 @@ and no share key ever passes through a chat.
    Requests wait up to 7 days.
 5. In the Habits app share a habit and choose the new friend ("Claude" unless you named it
    otherwise). The share shows up the next time you use a tool of the assistant, usually within a
-   minute; the assistant tells you what was added (name and host, never keys).
+   minute; the assistant tells you what was added (name and host, never keys). This needs a
+   client with the permission `habits-share:manage`; a read-only client does not fetch new shares.
 
 The friends link contains **no secret**: the habits-server, a single-use code that expires after
 24 hours and a public fingerprint. Pasting it into a chat is harmless. It cannot be used to read
@@ -101,8 +102,8 @@ anything; a friendship exists only after you accept the request.
 
 **Revocation.** If your friend removes you from a habit, the assistant shows the share with status
 `revoked`: remove it from your list with `remove_share`. If your friend rotates the share key, the
-status is `stale-key` until a new grant arrives; open any tool (the assistant fetches new grants
-itself) or ask your friend to share again. If the sharer removed you as a friend, shares and
+status is `stale-key` until a new grant arrives; open any tool (an assistant with
+`habits-share:manage` fetches new grants itself) or ask your friend to share again. If the sharer removed you as a friend, shares and
 friendship end for good; to reconnect create a new friends link.
 
 **Remove a friend** on `<instance>/friend`: the friendship ends on the habits-server and every

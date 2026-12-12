@@ -152,6 +152,12 @@ async function vaultOf(store: MemoryVaultStore, s: Login): Promise<ReturnType<ty
 }
 
 describe('GET /friend', () => {
+  it('passes kind=mcp on to the app link of the landing page', async () => {
+    const { app } = setup();
+    const { text } = await request(app).get('/friend').expect(200);
+    expect(text).toContain("if (p.get('kind') === 'mcp') { q.set('kind', 'mcp'); }");
+  });
+
   it('serves a hardened, script-light page with the default server', async () => {
     const { app } = setup();
     const res = await request(app).get('/friend').expect(200);
@@ -204,6 +210,9 @@ describe('friends API', () => {
     expect(new URL(body.link).origin).toBe('http://localhost:3000');
     expect(new URL(body.link).pathname).toBe('/friend');
     expect(new URL(body.link).search).toBe('');
+    const fragment = new URLSearchParams(new URL(body.link).hash.slice(1));
+    expect(fragment.get('v')).toBe('1');
+    expect(fragment.get('kind')).toBe('mcp');
 
     const doc = await vaultOf(ctx.store, s);
     const identity = doc.identities[0];

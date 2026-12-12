@@ -17,6 +17,7 @@ import { openVault } from '../vault/seal.js';
 import type { ShareEntry } from '../vault/share-entry.js';
 import { updateVault } from '../vault/update-shares.js';
 import { InboxService } from './inbox-service.js';
+import { SCOPE_MANAGE, SCOPE_READ } from '../oauth/scopes.js';
 
 const SERVER = 'https://habits.example.com';
 const SERVER_2 = 'https://other.example.org';
@@ -439,7 +440,12 @@ describe('InboxService', () => {
 });
 
 describe('inbox in the tools', () => {
-  it('applies waiting grants at the start of habits_share_list and tells what was added', async () => {
+  async function waitingGrant(): Promise<{
+    app: ReturnType<typeof createApp>;
+    blob: ReturnType<typeof newVaultIdentity>;
+    fns: Record<string, Fn>;
+    listShares: Fn;
+  }> {
     const store = new MemoryVaultStore();
     const blob = newVaultIdentity();
     const sharer = newSharer();
@@ -524,22 +530,47 @@ describe('inbox in the tools', () => {
       shareHostOptions: hostOptions,
       habitOverview: { listShares, getEntries: vi.fn() } as unknown as HabitOverviewService,
     });
+    return { app, blob, fns, listShares };
+  }
+
+  async function callTool(
+    app: ReturnType<typeof createApp>,
+    authorization: string,
+    name: string,
+    args: object = {},
+  ): Promise<string> {
     const res = await request(app)
       .post('/mcp')
       .set('Accept', 'application/json, text/event-stream')
-      .set('Authorization', await bearer(blob))
-      .send({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: { name: 'habits_share_list', arguments: {} },
-      })
+      .set('Authorization', authorization)
+      .send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
       .expect(200);
-    expect(res.text).toContain('Added a new share from a friend: sh-1 (habits.example.com)');
-    expect(res.text).not.toContain(READER_TOKEN);
-    expect(res.text).not.toContain(SHARE_KEY.toString('base64url'));
+    return res.text;
+  }
+
+  it('applies waiting grants at the start of habits_share_list and tells what was added', async () => {
+    const { app, blob, listShares } = await waitingGrant();
+    const text = await callTool(app, await bearer(blob), 'habits_share_list');
+    expect(text).toContain('Added a new share from a friend: sh-1 (habits.example.com)');
+    expect(text).not.toContain(READER_TOKEN);
+    expect(text).not.toContain(SHARE_KEY.toString('base64url'));
     expect(listShares).toHaveBeenCalledWith([
       expect.objectContaining({ shareId: 'sh-1', readerToken: READER_TOKEN }),
     ]);
+  });
+
+  it('redeems nothing for a token with the read scope only', async () => {
+    const { app, blob, fns } = await waitingGrant();
+    const readOnly = await bearer(blob, [SCOPE_READ]);
+    await callTool(app, readOnly, 'list_shares');
+    await callTool(app, readOnly, 'habits_share_list');
+    await callTool(app, readOnly, 'habits_share_get_entries', { habit: 'sh-1' });
+    expect(fns['listInboxOrFail']).not.toHaveBeenCalled();
+    expect(fns['redeemGrantOrFail']).not.toHaveBeenCalled();
+
+    // The grant is still there for a client that may manage shares.
+    const text = await callTool(app, await bearer(blob, [SCOPE_MANAGE]), 'list_shares');
+    expect(text).toContain('Added a new share from a friend');
+    expect(fns['redeemGrantOrFail']).toHaveBeenCalledTimes(1);
   });
 });

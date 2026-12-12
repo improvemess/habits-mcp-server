@@ -38,7 +38,7 @@ was shared with them. Invite links are not supported.
 
 There is no tool that adds shares. Open `<PUBLIC_BASE_URL>/friend`, connect the Habits app once
 with a friends link and share habits to this server; the grants are redeemed at the start of the
-next tool call (see [The MCP server as a friend](docs/mcp-as-friend.md)). Keys and reader tokens
+next tool call of a client with `habits-share:manage` (see [The MCP server as a friend](docs/mcp-as-friend.md)). Keys and reader tokens
 are never returned or logged. Shares that an earlier version added from invite links can still be
 read and removed.
 
