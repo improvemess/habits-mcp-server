@@ -1,3 +1,9 @@
+## [3.0.2](https://github.com/improvemess/habits-mcp-server/compare/v3.0.1...v3.0.2) (2026-12-12)
+
+### Bug Fixes
+
+* keep /friend actions inside the card and label the fingerprint checkbox ([#55](https://github.com/improvemess/habits-mcp-server/issues/55)) ([8e56e94](https://github.com/improvemess/habits-mcp-server/commit/8e56e94ff91c16f3bd9eebc2f996a25f109b02f9))
+
 ## [3.0.1](https://github.com/improvemess/habits-mcp-server/compare/v3.0.0...v3.0.1) (2026-12-12)
 
 ### Bug Fixes
