@@ -1,3 +1,9 @@
+## [3.6.0](https://github.com/improvemess/habits-mcp-server/compare/v3.5.0...v3.6.0) (2026-12-12)
+
+### Features
+
+* confirm a friend request by comparing emojis ([#61](https://github.com/improvemess/habits-mcp-server/issues/61)) ([1d88a24](https://github.com/improvemess/habits-mcp-server/commit/1d88a24574a0e4c345a3050e36b622a8a98914f3)), closes [#50](https://github.com/improvemess/habits-mcp-server/issues/50)
+
 ## [3.5.0](https://github.com/improvemess/habits-mcp-server/compare/v3.4.0...v3.5.0) (2026-12-12)
 
 ### Features
