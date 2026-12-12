@@ -106,7 +106,7 @@ empty = any public host) is parsed into `config.allowedShareHosts`. See
   issue friends links and confirm requests. This server is always the issuer of the emoji
   verification (habits-server `docs/link-less-sharing.md` 3.8): the record is stored before the link
   gets `sas=1`, and locked (`src/friends/verification-store.ts`) before anything is revealed;
-   `InboxService` (`src/inbox/`) applies grants at the start of read tools (throttled, only with
+  `InboxService` (`src/inbox/`) applies grants at the start of read tools (throttled, only with
   `habits-share:manage`).
   See `docs/mcp-as-friend.md`.
 - Tests get a bearer for any vault identity with `bearer(identity?, scopes?)` from
