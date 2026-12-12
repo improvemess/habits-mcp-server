@@ -36,7 +36,7 @@ A **friends link** connects a user's phone to this server's identity once. In co
 link it contains **no secret**, only public values:
 
 ```text
-https://<instance>/friend#s=<habits-server base URL>&c=<friend code>&fp=<fingerprint>&v=1
+https://<instance>/friend#s=<habits-server base URL>&c=<friend code>&fp=<fingerprint>&v=1&kind=mcp
 ```
 
 - `s`: the habits-server the identity is registered on. Friends only work within one server, and
@@ -46,6 +46,7 @@ https://<instance>/friend#s=<habits-server base URL>&c=<friend code>&fp=<fingerp
   ([habits-server#27](https://github.com/improvemess/habits-server/issues/27)).
 - `fp`: the fingerprint (safety number) of this server's public key for that user. The app pins the
   key from the link, so a server that later swaps the key is detected.
+- `kind=mcp`: tells the app that the friend it adds is an MCP server.
 - The link can be opened as an app link, scanned as a QR code or pasted. Because it holds no
   secret, pasting it into a chat is harmless. The fragment is still used so that nothing reaches
   server logs.
@@ -61,7 +62,7 @@ MCP side's requirement list, not the final format.
 2. The Habits app opens the link, shows the fingerprint, and after confirmation adds "Claude" as a
    friend and pins the key. The user can additionally compare the fingerprint shown on the page.
 3. The user shares a habit in the app and picks the friend. The app uploads a sealed grant.
-4. On the next request of that user (any tool call), this server fetches the inbox, unseals the
+4. On the next request of that user (a tool call of a client with `habits-share:manage`), this server fetches the inbox, unseals the
    grant with the identity key from the user's vault, redeems it for a per-friend reader token and
    stores the new share. The tools report what was added.
 
@@ -71,7 +72,7 @@ MCP side's requirement list, not the final format.
   15-minute cookie, CSRF double submit, rate limits); link creation has an extra per-IP limit. The
   API sits under `/shares/api` because the cookie is scoped to `/shares`. The page also lists and
   removes shares and deletes all data.
-- The link is form B of the spec (`<instance>/friend#s=&c=&fp=&v=1`, built with `URLSearchParams`).
+- The link is form B of the spec (`<instance>/friend#s=&c=&fp=&v=1&kind=mcp`, built with `URLSearchParams`).
   The same page is its landing page: it reads the fragment client-side and offers
   `improvemess-habits://friend?...`. The fragment is never sent to the server.
 - The fingerprint in the link is the one recomputed locally from the stored keys; a friend code
@@ -118,7 +119,8 @@ The inbox can only be processed while a request carries the user's `blobKey`. Th
   long enough for typical gaps between uses, or the user shares again.
 
 Implemented in `src/inbox/inbox-service.ts` (`InboxService`), called at the start of
-`habits_share_list`, `habits_share_get_entries` and `list_shares`:
+`habits_share_list`, `habits_share_get_entries` and `list_shares`, only if the token has the
+`habits-share:manage` scope:
 
 - Throttled to one run per vault per `INBOX_THROTTLE_SECONDS` (default 60); concurrent calls for a
   vault wait for the running one, so a grant is never redeemed twice. Per grant: the friend must be
@@ -129,8 +131,9 @@ Implemented in `src/inbox/inbox-service.ts` (`InboxService`), called at the star
 - Broken, unverifiable, unknown or duplicate grants and unreachable servers are skipped and
   summarised per host in the tool output (host and label only, never keys or tokens). They are
   not discarded on habits-server.
-- Decision: the inbox runs for every tool call regardless of scope, because the user has chosen to
-  share to this server in the app and the vault is shared by all clients of a connect code.
+- Decision: redeeming writes to the vault, so it needs `habits-share:manage`. A read-only token
+  redeems nothing; its calls show the shares already stored, and the grants wait on habits-server
+  until a client with `habits-share:manage` makes a call.
 
 ## Revocation and key rotation
 

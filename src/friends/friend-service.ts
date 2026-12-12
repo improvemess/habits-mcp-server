@@ -161,6 +161,8 @@ export class FriendService {
       c: code.code,
       fp: entry.fingerprint,
       v: LINK_VERSION,
+      // Tells the app that the friend it adds is an MCP server.
+      kind: 'mcp',
     });
     const link = `${new URL('/friend', this.options.publicBaseUrl).href}#${params.toString()}`;
     return {

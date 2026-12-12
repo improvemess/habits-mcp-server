@@ -87,7 +87,8 @@ empty = any public host) is parsed into `config.allowedShareHosts`. See
 - Link-less sharing: `IdentityService` (`src/identity/`) registers and signs in the vault's device
   identity per habits-server; `FriendService` (`src/friends/`) and the `/friend` page
   (`src/web/friend-*.ts`, router in `src/web/shares-router.ts`, API under `/shares/api/*`) issue friends links and confirm
-  requests; `InboxService` (`src/inbox/`) applies grants at the start of read tools (throttled).
+  requests; `InboxService` (`src/inbox/`) applies grants at the start of read tools (throttled, only with
+  `habits-share:manage`).
   See `docs/mcp-as-friend.md`.
 - Tests get a bearer for any vault identity with `bearer(identity?, scopes?)` from
   `src/__tests__/auth.ts`, or run the whole flow with `completeFlow(app)` from

@@ -25,10 +25,14 @@ export function authContextMiddleware(req: Request, res: Response, next: NextFun
   authStorage.run({ scopes: req.auth.scopes, blobId, blobKey }, next);
 }
 
+/** Whether the current request's token carries `scope`. */
+export function hasMcpScope(scope: string): boolean {
+  return authStorage.getStore()?.scopes.includes(scope) ?? false;
+}
+
 /** Throws an MCP error unless the current request's token carries `scope`. */
 export function requireMcpScope(scope: string): void {
-  const scopes = authStorage.getStore()?.scopes ?? [];
-  if (!scopes.includes(scope)) {
+  if (!hasMcpScope(scope)) {
     throw new McpError(ErrorCode.InvalidRequest, `Missing scope: ${scope}`);
   }
 }
