@@ -1,3 +1,9 @@
+## [3.1.0](https://github.com/improvemess/habits-mcp-server/compare/v3.0.2...v3.1.0) (2026-12-12)
+
+### Features
+
+* use the neutral name "AI assistant" and let the user choose it ([#56](https://github.com/improvemess/habits-mcp-server/issues/56)) ([1d4dcad](https://github.com/improvemess/habits-mcp-server/commit/1d4dcad79a8076ee5b4bd4cfcabdb0558eca23b8))
+
 ## [3.0.2](https://github.com/improvemess/habits-mcp-server/compare/v3.0.1...v3.0.2) (2026-12-12)
 
 ### Bug Fixes
