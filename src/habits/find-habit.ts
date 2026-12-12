@@ -5,7 +5,7 @@ import type {
 } from '@improvemess/lib-habits-share';
 
 /** A shared habit the user may have meant. */
-export interface Candidate {
+interface Candidate {
   shareId: string;
   /** The habit's name, or the label if the habit cannot be read. */
   name: string | undefined;
