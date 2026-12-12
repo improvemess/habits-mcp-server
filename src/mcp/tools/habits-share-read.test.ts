@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
-import { ShareAccessError } from '@improvemess/lib-habits-share';
+import {
+  ShareAccessError,
+  ShareCipherService,
+  ShareContextService,
+} from '@improvemess/lib-habits-share';
 import type {
   HabitEntriesResult,
   HabitListItem,
@@ -307,21 +311,29 @@ describe('habits_share_get_entries', () => {
     completionRateLast30Days: 0.5,
   };
 
-  it('returns a summary row and an entries table, passing label and since', async () => {
-    const { service, getEntries } = fakeOverview({ getEntries: () => full });
+  it('returns a summary row and an entries table, passing label and range', async () => {
+    const { service, getEntries } = fakeOverview({
+      listShares: () => [item('a', { label: 'Run' })],
+      getEntries: () => full,
+    });
     const { app, auth } = await setup([entry('a', 'Run')], service);
     const { result } = await call(app, auth, 'habits_share_get_entries', {
       habit: 'Run',
-      since: 5,
+      from: '2026-02-01',
     });
     expect(result?.content[0]?.text).toBe(
-      'shareId\tlabel\tsharedBy\tstatus\trevision\tcurrentStatus\tlastCheckInDate\tcurrentStreakDays\tcompletionRateLast30Days\n' +
-        'a\tRun\t\tactive\t7\tYES\t2026-02-01\t3\t0.5',
+      'shareId\tlabel\tsharedBy\tstatus\trevision\tcurrentStatus\tlastCheckInDate\tcurrentStreakDays\tcompletionRateLast30Days\tname\ttype\tunit\ttarget\ttargetType\ttargetUpper\tfrequency\n' +
+        'a\tRun\t\tactive\t7\tYES\t2026-02-01\t3\t0.5\t\t\t\t\t\t\t',
     );
     expect(result?.content[1]?.text).toBe(
       'date\tstate\tvalue\n2026-02-01\tYES\t\n2026-02-02\tSKIP\t2',
     );
-    expect(getEntries).toHaveBeenCalledWith([expect.objectContaining({ shareId: 'a' })], 'Run', 5);
+    expect(getEntries).toHaveBeenCalledWith(
+      [expect.objectContaining({ shareId: 'a' })],
+      'a',
+      undefined,
+      { from: '2026-02-01', to: undefined },
+    );
   });
 
   it('supports the fields parameter', async () => {
@@ -337,7 +349,7 @@ describe('habits_share_get_entries', () => {
   it('answers Unknown share', async () => {
     const { service } = fakeOverview({ getEntries: () => undefined });
     const { app, auth } = await setup([entry('a')], service);
-    const { result } = await call(app, auth, 'habits_share_get_entries', { habit: 'zzz' });
+    const { result } = await call(app, auth, 'habits_share_get_entries', { habit: 'a' });
     expect(result?.isError).toBe(true);
     expect(result?.content[0]?.text).toContain('Unknown shared habit.');
   });
@@ -453,5 +465,124 @@ describe('who shared a habit', () => {
     expect(list.raw).not.toContain('friendshipId');
     const removed = await call(app, auth, 'remove_share', { share: 'a' });
     expect(removed.raw).toContain('Anna');
+  });
+});
+
+describe('habits_share_get_entries by name and friend', () => {
+  const server = 'https://habits.example.com';
+  const key = Buffer.alloc(32, 7);
+  const cipher = ShareCipherService.createInstance();
+  const context = ShareContextService.createInstance();
+  const HABITS: Record<string, { name: string; friend: string }> = {
+    a: { name: 'Running', friend: 'fr-anna' },
+    b: { name: 'Running', friend: 'fr-ben' },
+    c: { name: 'Morning run', friend: 'fr-anna' },
+    d: { name: 'Read\tpages', friend: 'fr-ben' },
+  };
+
+  /** A habits-server with really encrypted habits. */
+  const fetchImpl = vi.fn<typeof fetch>((input) => {
+    const shareId = new URL(String(input)).pathname.split('/').at(-1) ?? '';
+    const meta = JSON.stringify({
+      v: 1,
+      name: HABITS[shareId]?.name,
+      color: 1,
+      freqNum: 1,
+      freqDen: 1,
+      type: 'NUMERICAL',
+      unit: 'km',
+      target: 5,
+      targetType: 'AT_LEAST',
+      historyStart: '2026-01-01',
+    });
+    const entries = ['2026-11-30', '2026-12-01', '2026-12-02'].map((date, i) => ({
+      date,
+      data: cipher.sealText(
+        key,
+        JSON.stringify({ v: 1, state: 'VALUE', value: i + 4 }),
+        context.entryAad(shareId, date),
+      ),
+      updatedAt: 'x',
+      deviceId: 'd',
+    }));
+    return Promise.resolve(
+      Response.json({
+        status: 'active',
+        revision: 3,
+        meta: cipher.sealText(key, meta, context.metadataAad(shareId)),
+        entries,
+      }),
+    );
+  });
+
+  async function ask(args: object): Promise<{ result: ToolResult; text: string }> {
+    const { app, auth, identity, store } = await setup(undefined, createHabitOverview(fetchImpl));
+    await updateVault(store, identity.blobId, identity.blobKey, (doc) => ({
+      ...doc,
+      friends: ['Anna', 'Ben'].map((label) => ({
+        friendId: `fr-${label.toLowerCase()}`,
+        serverBaseUrl: server,
+        fingerprint: '1'.repeat(60),
+        x25519PublicKey: 'x',
+        ed25519PublicKey: 'e',
+        addedAt: '2026-01-01T00:00:00.000Z',
+        label,
+      })),
+      shares: Object.entries(HABITS).map(([shareId, { friend }]) => ({
+        ...entry(shareId),
+        key: key.toString('base64url'),
+        source: 'grant' as const,
+        friendId: friend,
+      })),
+    }));
+    const { result } = await call(app, auth, 'habits_share_get_entries', args);
+    const answer = result ?? { content: [] };
+    return { result: answer, text: answer.content.map((c) => c.text).join('\n\n') };
+  }
+
+  it('answers about one friend and period in one call, with unit and target', async () => {
+    const { result, text } = await ask({
+      habit: ' running ',
+      friend: 'anna',
+      from: '2026-12-01',
+      to: '2026-12-07',
+    });
+    expect(result.isError).toBeUndefined();
+    expect(text).toContain('a\ta\tAnna\tactive\t3\t');
+    expect(text).toContain('Running\tNUMERICAL\tkm\t5\tAT_LEAST\t\t1 per 1 days');
+    expect(result.content[1]?.text).toBe(
+      'date\tstate\tvalue\n2026-12-01\tVALUE\t5\n2026-12-02\tVALUE\t6',
+    );
+  });
+
+  it('returns the candidates if several habits match', async () => {
+    const same = await ask({ habit: 'Running' });
+    expect(same.result.isError).toBeUndefined();
+    expect(same.text).toContain('Several shared habits match.');
+    expect(same.text).toContain('a\tRunning\tAnna\nb\tRunning\tBen');
+    const partial = await ask({ habit: 'run', friend: 'Anna' });
+    expect(partial.text).toContain('a\tRunning\tAnna\nc\tMorning run\tAnna');
+  });
+
+  it('finds part of a name and takes a share id as it is', async () => {
+    expect((await ask({ habit: 'morning' })).text).toContain('\tMorning run\t');
+    fetchImpl.mockClear();
+    await ask({ habit: 'b' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists what there is if nothing matches, without breaking the table', async () => {
+    const none = await ask({ habit: 'Swimming', friend: 'Ben' });
+    expect(none.result.isError).toBe(true);
+    expect(none.text).toContain('b\tRunning\tBen\nd\tRead pages\tBen');
+    const stranger = await ask({ habit: 'Running', friend: 'Carla' });
+    expect(stranger.result.isError).toBe(true);
+    expect(stranger.text).toContain('Friends who share with you: Anna, Ben.');
+  });
+
+  it('explains an impossible period', async () => {
+    const { result, text } = await ask({ habit: 'a', from: '2026-12-07', to: '2026-12-01' });
+    expect(result.isError).toBe(true);
+    expect(text).toContain('is after "to"');
   });
 });
