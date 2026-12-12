@@ -18,6 +18,8 @@ import {
 } from '../friends/friend-service.js';
 import { UnsafeShareHostError } from '../security/unsafe-share-host-error.js';
 import { VaultLimitError } from '../vault/seal.js';
+import { texts } from './i18n/language.js';
+import type { Texts } from './i18n/en.js';
 import { authed, authedWithCsrf, limiter, requireJson, stringField } from './web-common.js';
 
 const MAX_URL_LENGTH = 300;
@@ -26,86 +28,79 @@ const MAX_ID_LENGTH = 200;
 interface ApiError {
   status: number;
   error: string;
-  message: string;
+  message: keyof Texts['api'];
 }
 
 function mapFriendError(error: unknown): ApiError {
+  const answer = (status: number, code: string, message: keyof Texts['api']): ApiError => ({
+    status,
+    error: code,
+    message,
+  });
   if (error instanceof UnsafeShareHostError) {
     // One message for "unknown" and "internal" hosts: it must not tell which names resolve here.
-    return {
-      status: 400,
-      error: 'unsafe_host',
-      message:
-        error.reason === 'host-not-allowed'
-          ? 'This server does not connect to that habits-server.'
-          : 'The habits-server could not be reached or is not allowed. Check the address.',
-    };
+    return answer(
+      400,
+      'unsafe_host',
+      error.reason === 'host-not-allowed' ? 'serverNotAllowed' : 'serverUnreachable',
+    );
   }
   if (error instanceof InvalidIdentityServerError) {
-    return {
-      status: 400,
-      error: 'invalid_server',
-      message:
-        'Enter the address of a habits-server, for example https://uhabits.oliverlorenz.com.',
-    };
+    return answer(400, 'invalid_server', 'invalidServer');
   }
   if (error instanceof IdentityRegistrationError) {
-    return {
-      status: 502,
-      error: `identity_${error.reason.replace('-', '_')}`,
-      message:
-        error.reason === 'unreachable'
-          ? 'The habits-server could not be reached or refused the registration. Check the address and try again later.'
-          : 'The habits-server did not accept this identity. Try again later.',
-    };
+    const messages = {
+      'invalid-key': 'identityInvalidKey',
+      'identity-exists': 'identityExists',
+      'identity-limit': 'identityLimit',
+      unreachable: 'identityUnreachable',
+    } as const;
+    return answer(502, `identity_${error.reason.replace('-', '_')}`, messages[error.reason]);
   }
   if (error instanceof IdentityGoneError) {
-    return {
-      status: 409,
-      error: 'identity_gone',
-      message:
-        'This identity is no longer known to the habits-server. Create a new friends link to register again.',
-    };
+    return answer(409, 'identity_gone', 'identityGone');
   }
   if (error instanceof NoIdentityError) {
-    return { status: 404, error: 'no_identity', message: 'Create a friends link first.' };
+    return answer(404, 'no_identity', 'noIdentity');
   }
   if (error instanceof FingerprintMismatchError) {
-    return { status: 409, error: 'fingerprint_mismatch', message: error.message };
+    return answer(409, 'fingerprint_mismatch', 'fingerprintMismatch');
   }
   if (error instanceof FriendNotFoundError) {
-    return { status: 404, error: 'not_found', message: error.message };
+    return answer(404, 'not_found', 'notFound');
   }
   if (error instanceof FriendRequestClosedError) {
-    return { status: 410, error: 'request_closed', message: error.message };
+    return answer(410, 'request_closed', 'requestClosed');
   }
   if (error instanceof FriendPinFailedError || error instanceof IdentityPersistError) {
-    return { status: 500, error: 'persist_failed', message: error.message };
+    return answer(
+      500,
+      'persist_failed',
+      error instanceof FriendPinFailedError ? 'persistFailed' : 'internal',
+    );
   }
   if (error instanceof FriendServerError) {
-    return {
-      status: 502,
-      error: 'friend_server',
-      message: 'The habits-server did not accept the request or could not be reached.',
-    };
+    return answer(
+      502,
+      'friend_server',
+      error.code === 'rate_limited' ? 'friendRateLimited' : 'friendServer',
+    );
   }
   if (error instanceof ShareSyncError) {
     // Signing in with an existing identity failed: network error or an unexpected answer.
-    return {
-      status: 502,
-      error: 'friend_server',
-      message: 'The habits-server could not be reached. Try again later.',
-    };
+    return answer(502, 'friend_server', 'friendServerUnreachable');
   }
   if (error instanceof VaultLimitError) {
-    return { status: 422, error: 'vault_full', message: 'Your friends list is full.' };
+    return answer(422, 'vault_full', 'friendsFull');
   }
-  return { status: 500, error: 'internal', message: 'Something went wrong. Try again.' };
+  return answer(500, 'internal', 'internal');
 }
 
 function sendError(res: Response, error: unknown): void {
   const mapped = mapFriendError(error);
-  res.status(mapped.status).json({ error: mapped.error, message: mapped.message });
+  res
+    .status(mapped.status)
+    .json({ error: mapped.error, message: texts(res.req).api[mapped.message] });
 }
 
 /** The optional name of the link form: undefined when left empty, null when unusable. */
@@ -143,14 +138,14 @@ export function registerFriendRoutes(router: Router, friends: FriendService): vo
     }
     const server = stringField(req, 'serverBaseUrl', MAX_URL_LENGTH);
     if (server === undefined) {
-      res.status(400).json({ error: 'bad_request', message: 'The request is incomplete.' });
+      res.status(400).json({ error: 'bad_request', message: texts(req).api.incomplete });
       return;
     }
     const name = assistantName(req);
     if (name === null) {
       res.status(400).json({
         error: 'invalid_name',
-        message: `The name can have at most ${MAX_ASSISTANT_NAME_LENGTH} characters.`,
+        message: texts(req).api.invalidName.replace('{max}', String(MAX_ASSISTANT_NAME_LENGTH)),
       });
       return;
     }
@@ -170,7 +165,7 @@ export function registerFriendRoutes(router: Router, friends: FriendService): vo
     const requestId = stringField(req, 'requestId', MAX_ID_LENGTH);
     const fingerprint = stringField(req, 'fingerprint', MAX_ID_LENGTH);
     if (server === undefined || requestId === undefined || fingerprint === undefined) {
-      res.status(400).json({ error: 'bad_request', message: 'The request is incomplete.' });
+      res.status(400).json({ error: 'bad_request', message: texts(req).api.incomplete });
       return;
     }
     try {
@@ -188,7 +183,7 @@ export function registerFriendRoutes(router: Router, friends: FriendService): vo
     const server = stringField(req, 'serverBaseUrl', MAX_URL_LENGTH);
     const requestId = stringField(req, 'requestId', MAX_ID_LENGTH);
     if (server === undefined || requestId === undefined) {
-      res.status(400).json({ error: 'bad_request', message: 'The request is incomplete.' });
+      res.status(400).json({ error: 'bad_request', message: texts(req).api.incomplete });
       return;
     }
     try {
@@ -207,7 +202,7 @@ export function registerFriendRoutes(router: Router, friends: FriendService): vo
     const server = stringField(req, 'serverBaseUrl', MAX_URL_LENGTH);
     const friendshipId = stringField(req, 'friendshipId', MAX_ID_LENGTH);
     if (server === undefined || friendshipId === undefined) {
-      res.status(400).json({ error: 'bad_request', message: 'The request is incomplete.' });
+      res.status(400).json({ error: 'bad_request', message: texts(req).api.incomplete });
       return;
     }
     try {

@@ -92,8 +92,8 @@ describe('authorization request', () => {
     expect(res.headers['referrer-policy']).toBe('no-referrer');
     expect(res.headers['cache-control']).toBe('no-store');
     expect(String(res.headers['set-cookie'])).toMatch(/HttpOnly.*SameSite=Strict/);
-    expect(page.html).toContain('can read your shared habits');
-    expect(page.html).toContain('Store this now');
+    expect(page.html).toContain('can read the shared habits');
+    expect(page.html).toContain('Store it now');
     expect(page.html).toContain('href="/docs/privacy"');
   });
 
@@ -249,7 +249,7 @@ describe('consent: use an existing connect code', () => {
       );
     }
     expect(new Set(bodies).size).toBe(1);
-    expect(bodies[0]).toContain('Check the connect code and try again.');
+    expect(bodies[0]).toContain('That password did not work. Check it and try again.');
   });
 
   it('denies on cancel', async () => {

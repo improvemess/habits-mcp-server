@@ -1,7 +1,8 @@
 import type { HabitOverviewService } from '@improvemess/lib-habits-share';
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { parseConnectCode } from '../connect-code/connect-code.js';
-import { GENERIC_CODE_ERROR } from '../oauth/consent-page.js';
+import { texts } from './i18n/language.js';
+import type { Texts } from './i18n/en.js';
 import {
   UnknownShareError,
   AmbiguousShareError,
@@ -20,27 +21,29 @@ import { endSession, readSession, startSession } from './session.js';
 import { describeDeregistration } from '../identity/describe-deregistration.js';
 import type { FriendService } from '../friends/friend-service.js';
 import { registerFriendRoutes } from './friend-routes.js';
-import { renderFriendPage } from './friend-page.js';
+import { renderFriendPage } from './friend/page.js';
 
 interface ApiError {
   status: number;
   error: string;
-  message: string;
+  message: keyof Texts['api'];
 }
 
 function mapError(error: unknown): ApiError {
   if (error instanceof UnknownShareError) {
-    return { status: 404, error: 'unknown_share', message: 'This share does not exist.' };
+    return { status: 404, error: 'unknown_share', message: 'unknownShare' };
   }
   if (error instanceof AmbiguousShareError) {
-    return { status: 409, error: 'ambiguous_share', message: 'Several shares match.' };
+    return { status: 409, error: 'ambiguous_share', message: 'ambiguousShare' };
   }
-  return { status: 500, error: 'internal', message: 'Something went wrong. Try again.' };
+  return { status: 500, error: 'internal', message: 'internal' };
 }
 
 function sendError(res: Response, error: unknown): void {
   const mapped = mapError(error);
-  res.status(mapped.status).json({ error: mapped.error, message: mapped.message });
+  res
+    .status(mapped.status)
+    .json({ error: mapped.error, message: texts(res.req).api[mapped.message] });
 }
 
 /** The `/friend` page and its JSON API: friends, listing and removing shares, deleting all data. */
@@ -62,7 +65,7 @@ export function createSharesRouter(
   router.post('/shares/api/login', requireJson, (req, res) => {
     const bytes = parseConnectCode(stringField(req, 'code', 200) ?? '');
     if (bytes === undefined) {
-      res.status(401).json({ error: 'invalid_code', message: GENERIC_CODE_ERROR });
+      res.status(401).json({ error: 'invalid_code', message: texts(req).codeError });
       return;
     }
     // The vault is not consulted, so a login cannot reveal whether a vault exists.
@@ -116,13 +119,13 @@ export function createSharesRouter(
     }
     const body = req.body as Record<string, unknown> | undefined;
     if (body?.['confirm'] !== true) {
-      res.status(400).json({ error: 'confirm_required', message: 'Confirm the deletion.' });
+      res.status(400).json({ error: 'confirm_required', message: texts(req).api.confirmRequired });
       return;
     }
     try {
       const report = await shares.deleteAll(session.blob);
       endSession(res, secureCookies);
-      const notes = describeDeregistration(report);
+      const notes = describeDeregistration(report, texts(req).deregistration);
       res.json({ deleted: true, ...(notes.length > 0 ? { notes } : {}) });
     } catch (error) {
       sendError(res, error);
@@ -133,10 +136,10 @@ export function createSharesRouter(
 
   router.use(
     '/shares/api',
-    (error: unknown, _req: Request, res: Response, _next: NextFunction): void => {
+    (error: unknown, req: Request, res: Response, _next: NextFunction): void => {
       // Malformed or oversized JSON: answer generically, never echo or log the body.
       void error;
-      res.status(400).json({ error: 'bad_request', message: 'The request could not be read.' });
+      res.status(400).json({ error: 'bad_request', message: texts(req).api.badRequest });
     },
   );
 
