@@ -6,7 +6,7 @@ import {
   type InboxItem,
   type ShareSyncService,
 } from '@improvemess/lib-habits-share';
-import type { IdentityService } from '../identity/identity-service.js';
+import { DEFAULT_ASSISTANT_NAME, type IdentityService } from '../identity/identity-service.js';
 import type { VaultBlob } from '../shares/share-management.js';
 import { DEFAULT_MAX_SHARES, openVault, sealShares, type VaultLimits } from '../vault/seal.js';
 import type { ShareEntry } from '../vault/share-entry.js';
@@ -18,7 +18,6 @@ const DEFAULT_THROTTLE_MS = 60_000;
 /** Most grants handled per identity and run; the rest waits for the next run. */
 const MAX_ITEMS_PER_IDENTITY = 50;
 const PERSIST_ATTEMPTS = 3;
-const REDEEM_DISPLAY_NAME = 'Claude';
 
 export type InboxProblemReason =
   | 'server-unavailable'
@@ -284,7 +283,8 @@ export class InboxService {
         server,
         session.sessionToken,
         item.grantId,
-        REDEEM_DISPLAY_NAME,
+        // The name the sharer sees in the list of readers.
+        identity.displayName ?? DEFAULT_ASSISTANT_NAME,
       );
     } catch (error) {
       this.problem(report, server, redeemReason(error));

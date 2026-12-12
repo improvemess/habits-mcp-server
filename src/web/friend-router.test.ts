@@ -314,6 +314,24 @@ describe('friends API', () => {
     expect(again.text).not.toContain('SECRET');
   });
 
+  it('sends the chosen or the neutral name with the friend code', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    const nameOfLastCode = (): unknown => ctx.fns['createFriendCodeOrFail']?.mock.calls.at(-1)?.[2];
+
+    await post(ctx.app, s, 'link', { serverBaseUrl: SERVER, name: '  ' }).expect(201);
+    expect(nameOfLastCode()).toEqual({ displayName: 'AI assistant' });
+    await post(ctx.app, s, 'link', { serverBaseUrl: SERVER, name: ' Work bot ' }).expect(201);
+    expect(nameOfLastCode()).toEqual({ displayName: 'Work bot' });
+    await post(ctx.app, s, 'link', { serverBaseUrl: SERVER }).expect(201);
+    expect(nameOfLastCode()).toEqual({ displayName: 'Work bot' });
+    expect((await vaultOf(ctx.store, s)).identities[0]?.displayName).toBe('Work bot');
+
+    await post(ctx.app, s, 'link', { serverBaseUrl: SERVER, name: 'x'.repeat(41) }).expect(400);
+    await post(ctx.app, s, 'link', { serverBaseUrl: SERVER, name: 7 }).expect(400);
+    expect(ctx.fns['createFriendCodeOrFail']).toHaveBeenCalledTimes(3);
+  });
+
   it('lists pending requests with a locally recomputed fingerprint and the active friends', async () => {
     const ctx = setup();
     const s = await login(ctx.app);

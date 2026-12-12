@@ -201,7 +201,7 @@ describe('InboxService', () => {
       SERVER,
       'it_session',
       'g-1',
-      'Claude',
+      'AI assistant',
     );
     const share = (await vaultOf(ctx)).shares[0] as ShareEntry;
     expect(share).toMatchObject({

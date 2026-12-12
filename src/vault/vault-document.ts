@@ -22,6 +22,8 @@ export interface IdentityEntry {
   /** Secret. Only ever stored inside the vault, which is sealed with blobKey. */
   ed25519PrivateKey: string;
   createdAt: string;
+  /** The name the user chose for this server; absent means the default name. */
+  displayName?: string;
 }
 
 /**
@@ -66,7 +68,8 @@ function isIdentityEntry(value: unknown): value is IdentityEntry {
     typeof value['ed25519PublicKey'] === 'string' &&
     typeof value['x25519PrivateKey'] === 'string' &&
     typeof value['ed25519PrivateKey'] === 'string' &&
-    typeof value['createdAt'] === 'string'
+    typeof value['createdAt'] === 'string' &&
+    (value['displayName'] === undefined || typeof value['displayName'] === 'string')
   );
 }
 

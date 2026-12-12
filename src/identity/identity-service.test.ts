@@ -65,7 +65,7 @@ describe('IdentityService', () => {
       { name: string },
     ];
     expect(server).toBe(SERVER);
-    expect(options.name).toBe('Claude');
+    expect(options.name).toBe('AI assistant');
     expect(lib.verifyRegistration(registration, SERVER)).toBe(true);
 
     const stored = await store.get(blob.blobId);
@@ -75,6 +75,23 @@ describe('IdentityService', () => {
       entry.fingerprint,
     );
     expect(lib.restoreIdentity(entry.x25519PrivateKey, entry.ed25519PrivateKey)).toBeDefined();
+  });
+
+  it('remembers a chosen name and renames without registering again', async () => {
+    const { service, blob, fns } = setup();
+    const entry = await service.ensureIdentity(blob, SERVER, 'Kitchen assistant');
+    expect(fns['registerIdentityOrFail']?.mock.calls[0]?.[2]).toEqual({
+      name: 'Kitchen assistant',
+    });
+    expect(entry.displayName).toBe('Kitchen assistant');
+    expect((await service.ensureIdentity(blob, SERVER)).displayName).toBe('Kitchen assistant');
+
+    await service.ensureIdentity(blob, SERVER, 'Office assistant');
+    expect((await service.list(blob))[0]?.displayName).toBe('Office assistant');
+    expect(fns['registerIdentityOrFail']).toHaveBeenCalledTimes(1);
+
+    const rotated = await service.rotateIdentity(blob, SERVER);
+    expect(rotated.displayName).toBe('Office assistant');
   });
 
   it('does not register twice for the same server and does not expose private keys in list', async () => {

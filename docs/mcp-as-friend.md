@@ -17,7 +17,7 @@ exactly one habit.
 
 The project _Friends: link-less sharing_ lets a user share a habit by picking a friend; the app
 seals the share key to the friend's public key and uploads it as a _grant_. If this server takes
-part as a friend, the user connects it **once** and afterwards shares habits to "Claude" like to
+part as a friend, the user connects it **once** and afterwards shares habits to "AI assistant" like to
 any other friend. No link per habit, no key in a chat.
 
 ## Non-negotiable: end-to-end encryption does not change
@@ -59,7 +59,7 @@ MCP side's requirement list, not the final format.
 
 1. The user opens `/friend` on this server (signed in with the connect code),
    picks the habits-server and gets a friends link and a QR code.
-2. The Habits app opens the link, shows the fingerprint, and after confirmation adds "Claude" as a
+2. The Habits app opens the link, shows the fingerprint, and after confirmation adds "AI assistant" (or the chosen name) as a
    friend and pins the key. The user can additionally compare the fingerprint shown on the page.
 3. The user shares a habit in the app and picks the friend. The app uploads a sealed grant.
 4. On the next request of that user (a tool call of a client with `habits-share:manage`), this server fetches the inbox, unseals the
@@ -72,6 +72,12 @@ MCP side's requirement list, not the final format.
   15-minute cookie, CSRF double submit, rate limits); link creation has an extra per-IP limit. The
   API sits under `/shares/api` because the cookie is scoped to `/shares`. The page also lists and
   removes shares and deletes all data.
+- The user may name the server when creating the link (at most 40 characters, default
+  "AI assistant"). The name goes to habits-server with the friend code, which is what the app shows
+  for the friend; it is also the reader name of redeemed grants. It is stored with the identity in
+  the vault. habits-server cannot rename a friendship, so a new name applies to new links only.
+  Identities registered earlier as "Claude" stay as they are: that name was only visible in the
+  device list of the identity itself (and as the reader name of earlier redemptions).
 - The link is form B of the spec (`<instance>/friend#s=&c=&fp=&v=1&kind=mcp`, built with `URLSearchParams`).
   The same page is its landing page: it reads the fragment client-side and offers
   `improvemess-habits://friend?...`. The fragment is never sent to the server.

@@ -5,7 +5,7 @@ import {
   type ShareSyncService,
 } from '@improvemess/lib-habits-share';
 import { UnsafeShareHostError } from '../security/unsafe-share-host-error.js';
-import type { IdentityService } from '../identity/identity-service.js';
+import { DEFAULT_ASSISTANT_NAME, type IdentityService } from '../identity/identity-service.js';
 import type { VaultBlob } from '../shares/share-management.js';
 import { openVault, VaultLimitError, type VaultLimits } from '../vault/seal.js';
 import { updateVault } from '../vault/update-shares.js';
@@ -98,7 +98,7 @@ export interface FriendSummary {
 }
 
 export interface FriendOverview {
-  identities: { serverBaseUrl: string; fingerprint: string }[];
+  identities: { serverBaseUrl: string; fingerprint: string; displayName: string }[];
   requests: PendingFriendRequest[];
   friends: FriendSummary[];
   /** Servers that could not be queried (e.g. unreachable), by host. */
@@ -141,14 +141,20 @@ export class FriendService {
   private readonly lib: ShareIdentityService;
 
   /** Registers the identity on first use, asks habits-server for a friend code and builds the link and its QR code. */
-  public async createLink(blob: VaultBlob, serverBaseUrl: string): Promise<FriendLink> {
-    const entry = await this.options.identities.ensureIdentity(blob, serverBaseUrl);
+  public async createLink(
+    blob: VaultBlob,
+    serverBaseUrl: string,
+    displayName?: string,
+  ): Promise<FriendLink> {
+    const entry = await this.options.identities.ensureIdentity(blob, serverBaseUrl, displayName);
     const { sessionToken } = await this.options.identities.signIn(blob, entry.serverBaseUrl);
     let code;
     try {
       code = await this.options.syncService.createFriendCodeOrFail(
         entry.serverBaseUrl,
         sessionToken,
+        // This is the name the app shows for the new friend.
+        { displayName: entry.displayName ?? DEFAULT_ASSISTANT_NAME },
       );
     } catch (error) {
       throw this.mapError(error);
@@ -183,6 +189,7 @@ export class FriendService {
       identities: identities.map((i) => ({
         serverBaseUrl: i.serverBaseUrl,
         fingerprint: this.format(i.fingerprint),
+        displayName: i.displayName ?? DEFAULT_ASSISTANT_NAME,
       })),
       requests: [],
       friends: [],
