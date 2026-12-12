@@ -30,6 +30,8 @@ the single-user [habits-share-server](https://github.com/improvemess/habits-shar
 
 ## Connect your assistant
 
+The web pages are in English or German, after the language of your browser.
+
 Any assistant that supports remote MCP servers over Streamable HTTP with OAuth works. Use
 `<instance>/mcp` as the server URL, then finish on the consent page. The steps for two common
 clients follow.
@@ -49,30 +51,33 @@ claude mcp add --transport http habits <instance>/mcp
 Then run `/mcp` inside Claude Code and sign in to `habits`. A browser window opens with the
 consent page.
 
-## The consent page and your connect code
+## The consent page and your password
 
-The consent page names the application that wants access and the permissions it requests. It asks
-for a **connect code**.
+The consent page names the application that wants access and says in plain words what it may do.
+It asks for your **password** (also called connect code).
 
-The connect code is a long random code that is the only key to your list of shares. The server
-does not know it, and it is not stored. It is not a password you can reset.
+The password is a long random code that is the only key to what is shared with you. The server does
+not know it, and it is not stored. It cannot be reset.
 
-- **Create a new code** if this is your first connection. The code is shown **once**. Store it in
-  your password manager, then tick "I have stored this code" and continue.
-- **Use an existing code** if you already have one. Several clients can share one code and
-  therefore see the same shares: for example, use the same code for the assistant in your browser
-  and for the one on your laptop.
+- **First time here:** the new password is shown **once**. Press **Copy** and keep it in your
+  password manager, then press **I saved it: allow**.
+- **Been here before?** Enter your password and press **Allow**. Several clients can share one
+  password and therefore see the same shares: for example, use the same one for the assistant in
+  your browser and for the one on your laptop.
 
-You will have to enter the code again whenever you connect another client, and after access
+Allowing also signs you in on `<instance>/friend` in the same browser for 15 minutes, so you can
+continue there with adding your phone.
+
+You will have to enter the password again whenever you connect another client, and after access
 expires (refresh tokens last 30 days when unused, and the operator may rotate the server secret,
 which also asks everyone to reconnect). Your shares are not affected by that.
 
-### If you lose the connect code
+### If you lose the password
 
 There is no recovery, by design: nobody, including the operator, can open your list of shares
-without the code. Create a new code, connect the app again with a new friends link and have the
-habits shared again. The old, orphaned list stays unreachable until the operator's retention period removes
-it.
+without it. Create a new password, connect the app again with a new friend link and have the
+habits shared again. The old, orphaned list stays unreachable until the operator's retention
+period removes it.
 
 ## Connect once as a friend
 
@@ -80,10 +85,11 @@ This is the only way to get habits to this server: add it as a **friend** in the
 Habits app, once. Afterwards you share habits to it like to any other friend. No link per habit,
 and no share key ever passes through a chat.
 
-1. Open `<instance>/friend` in your browser and sign in with your connect code.
+1. Open `<instance>/friend` in your browser and sign in with your password
+   (right after allowing an app you are signed in already).
 2. Pick the habits-server your friends use (the default is `https://uhabits.oliverlorenz.com`; a
    friend on another habits-server needs a separate link for that server). Optionally enter the
-   name the app shows for this server (default "AI assistant"), then press **Create friends
+   name the app shows for this server (default "AI assistant"), then press **Create friend
    link**. You get a link, a QR code and a **fingerprint** (60 digits).
 3. Open the link on your phone or scan the QR code. The Habits app shows the fingerprint of the
    server. **Compare it with the one on the page**, then confirm in the app.
@@ -96,12 +102,12 @@ and no share key ever passes through a chat.
    minute; the assistant tells you what was added (name and host, never keys). This needs a
    client with the permission `habits-share:manage`; a read-only client does not fetch new shares.
 
-**Names.** One connect code means one friend, however many assistants use it. To tell two
-assistants apart, give each its own connect code and its own name. A new name applies to friends
+**Names.** One password means one friend, however many assistants use it. To tell two
+assistants apart, give each its own password and its own name. A new name applies to friend
 links you create afterwards; friends you already have keep the old one. To change it for an
 existing friend, remove the friend and connect again (the habits have to be shared again).
 
-The friends link contains **no secret**: the habits-server, a single-use code that expires after
+The friend link contains **no secret**: the habits-server, a single-use code that expires after
 24 hours and a public fingerprint. Pasting it into a chat is harmless. It cannot be used to read
 anything; a friendship exists only after you accept the request.
 
@@ -109,15 +115,15 @@ anything; a friendship exists only after you accept the request.
 `revoked`: remove it from your list with `remove_share`. If your friend rotates the share key, the
 status is `stale-key` until a new grant arrives; open any tool (an assistant with
 `habits-share:manage` fetches new grants itself) or ask your friend to share again. If the sharer removed you as a friend, shares and
-friendship end for good; to reconnect create a new friends link.
+friendship end for good; to reconnect create a new friend link.
 
 **Remove a friend** on `<instance>/friend`: the friendship ends on the habits-server and every
 share from this friend stops working.
 
-**Lost connect code.** The key of the identity lives in your encrypted list and is gone with it.
-Create a new connect code, create a new friends link and ask your friends to share again. The old
+**Lost password.** The key of the identity lives in your encrypted list and is gone with it.
+Create a new password, create a new friend link and ask your friends to share again. The old
 identity and friendships expire on the habits-server by themselves (after 12 months of not being
-used there). Deleting your data yourself, with the code still at hand, cleans them up at once.
+used there). Deleting your data yourself, with the password still at hand, cleans them up at once.
 
 ## Shares added from invite links
 
@@ -126,7 +132,7 @@ that way stay readable and can be removed. If such a share stops working (for ex
 `stale-key` after a key rotation), connect as a friend as described above, have the habit shared
 again and remove the old entry if it is still listed. The share button for MCP
 assistants in current app versions still creates an invite link and opens a page that no longer
-exists; use the friends link instead.
+exists; use the friend link instead.
 
 ## Who shared a habit
 
@@ -145,13 +151,13 @@ friend to stop sharing in the Habits app.
 
 On the instance:
 
-- one encrypted file per user, named by an id derived from the connect code. It contains your list
+- one encrypted file per user, named by an id derived from the password. It contains your list
   of shares (label, habits-server address, share key, reader token, date added) and, if you
   connected as a friend, the private keys of this server's identity for you and the keys of your
   friends;
 - standard access logs of the web server without query strings.
 
-Not stored: your connect code, the decryption key (it lives only inside the tokens in your
+Not stored: your password, the decryption key (it lives only inside the tokens in your
 client), the habits themselves, and your conversations.
 
 Retention and deletion:
@@ -161,7 +167,7 @@ Retention and deletion:
 - Removing all shares empties the list. To have the whole file deleted, use the deletion
   function your instance offers (it also ends your friendships and removes the identity key on the
   habits-server first, as far as the habits-server answers), or ask the operator and tell them nothing but that you want
-  your data deleted: they can only identify the file through your connect code, so give it to
+  your data deleted: they can only identify the file through your password, so give it to
   them or accept that unused files expire.
 - Tokens in your clients expire by themselves (access tokens after 1 hour, refresh tokens after
   30 days) and cannot be revoked individually.

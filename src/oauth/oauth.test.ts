@@ -16,7 +16,8 @@ import {
   submitConsent,
 } from '../__tests__/oauth-flow.js';
 import { verifyAccessTokenClaims } from './tokens.js';
-import { sealToken } from './token-codec.js';
+import { openToken, sealToken } from './token-codec.js';
+import { config } from '../config.js';
 
 let app: express.Application;
 
@@ -86,14 +87,17 @@ describe('authorization request', () => {
     expect(csp).toMatch(/default-src 'none'/);
     expect(csp).toMatch(/style-src 'nonce-[A-Za-z0-9+/=]+'/);
     expect(csp).toMatch(/form-action 'self' https:\/\/client\.example/);
-    expect(csp).not.toMatch(/script-src/);
     const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
     expect(res.text).toContain(`<style nonce="${nonce}">`);
+    // The copy button: one nonced script that may not talk to anything.
+    expect(csp).toContain(`script-src 'nonce-${nonce}'`);
+    expect(csp).not.toMatch(/connect-src/);
+    expect(res.text).toContain(`<script nonce="${nonce}">`);
     expect(res.headers['referrer-policy']).toBe('no-referrer');
     expect(res.headers['cache-control']).toBe('no-store');
     expect(String(res.headers['set-cookie'])).toMatch(/HttpOnly.*SameSite=Strict/);
     expect(page.html).toContain('can read the shared habits');
-    expect(page.html).toContain('Store it now');
+    expect(page.html).toContain('Keep it in your password manager');
     expect(page.html).toContain('href="/docs/privacy"');
   });
 
@@ -201,7 +205,7 @@ describe('consent: create a new connect code', () => {
     expect(Buffer.from(claims.blobKey).equals(Buffer.from(expected.blobKey))).toBe(true);
   });
 
-  it('requires the confirmation checkbox and keeps showing the same code', async () => {
+  it('requires the confirmation and keeps showing the same code', async () => {
     const clientId = await registerClient(app);
     const page = await openConsent(app, clientId, pkcePair().challenge);
     const res = await submitConsent(app, page, { mode: 'create' }).expect(400);
@@ -449,5 +453,106 @@ describe('connect code hygiene', () => {
     expect(output).not.toContain('code_challenge');
     expect(String(res.headers['location'])).not.toContain(created.newCode);
     expect(String(res2.headers['location'])).not.toContain(existing);
+  });
+});
+
+describe('consent page: password managers and the next step', () => {
+  it('offers both passwords to a password manager and points to /friend', async () => {
+    const clientId = await registerClient(app);
+    const { html, newCode } = await openConsent(app, clientId, pkcePair().challenge);
+    expect(html).toContain(`name="password" autocomplete="new-password" value="${newCode}"`);
+    expect(html).toContain('autocomplete="current-password"');
+    expect(html.match(/autocomplete="username"/g)).toHaveLength(2);
+    expect(html).not.toContain('autocomplete="off"');
+    expect(html).toContain('id="copy"');
+    expect(html).toContain('http://localhost:3000/friend');
+    expect(html).toContain('sent back to client.example');
+    expect(html).not.toContain('habits-share:');
+  });
+});
+
+describe('consent: web session', () => {
+  async function submit(
+    form: Record<string, string>,
+    headers: Record<string, string> = {},
+  ): Promise<{ res: request.Response; newCode: string }> {
+    const clientId = await registerClient(app);
+    const page = await openConsent(app, clientId, pkcePair().challenge);
+    const res = await submitConsent(app, page, form).set(headers);
+    return { res, newCode: page.newCode };
+  }
+
+  const setCookies = (res: request.Response): string[] =>
+    (res.headers['set-cookie'] as unknown as string[] | undefined) ?? [];
+
+  async function sharesStatus(res: request.Response): Promise<number> {
+    const cookie = setCookies(res)[0]?.split(';')[0] ?? '';
+    return (await request(app).get('/shares/api/shares').set('Cookie', cookie)).status;
+  }
+
+  it.each([['same-origin'], ['none']])('signs /friend in on allow (%s)', async (site) => {
+    const { res } = await submit({ mode: 'create', confirm: 'yes' }, { 'Sec-Fetch-Site': site });
+    expect(res.status).toBe(302);
+    expect(setCookies(res)).toHaveLength(1);
+    expect(setCookies(res)[0]).toMatch(
+      /^shares_session=.+; Max-Age=900; Path=\/shares; .*HttpOnly; SameSite=Strict/,
+    );
+    expect(await sharesStatus(res)).toBe(200);
+    expect(String(res.headers['location'])).not.toContain('session');
+  });
+
+  it('signs in to the vault of the entered password', async () => {
+    const code = generateConnectCode();
+    const { res } = await submit({ mode: 'existing', code });
+    const cookie = setCookies(res)[0]?.split(';')[0] ?? '';
+    const login = await request(app).post('/shares/api/login').send({ code }).expect(200);
+    expect(login.body).toHaveProperty('csrf');
+    await request(app).get('/shares/api/session').set('Cookie', cookie).expect(200);
+    const claims = await openToken('session', cookie.split('=')[1] ?? '');
+    expect(claims['blobId']).toBe(
+      deriveFromConnectCode(parseConnectCode(code) ?? new Uint8Array()).blobId,
+    );
+  });
+
+  it.each([
+    ['cancel', { mode: 'deny' }],
+    ['a wrong password', { mode: 'existing', code: 'nope' }],
+    ['a missing confirmation', { mode: 'create' }],
+  ])('starts no session on %s', async (_name, form) => {
+    const { res } = await submit(form);
+    expect(setCookies(res)).toEqual([]);
+  });
+
+  it.each([['same-site'], ['cross-site']])(
+    'refuses a submit from another origin (%s), without session or code',
+    async (site) => {
+      const { res } = await submit(
+        { mode: 'existing', code: generateConnectCode() },
+        { 'Sec-Fetch-Site': site },
+      );
+      expect(res.status).toBe(403);
+      expect(setCookies(res)).toEqual([]);
+      expect(res.headers['location']).toBeUndefined();
+    },
+  );
+
+  it('uses __Host- cookies over https, and accepts no unprefixed one', async () => {
+    const { protocol } = config.publicBaseUrl;
+    config.publicBaseUrl.protocol = 'https:';
+    try {
+      app = createApp({ vaultStore: new MemoryVaultStore() });
+      const clientId = await registerClient(app);
+      const { challenge } = pkcePair();
+      const page = await openConsent(app, clientId, challenge);
+      expect(page.cookie).toMatch(/^__Host-consent_csrf=/);
+      const value = page.cookie.split('=')[1] ?? '';
+      await submitConsent(app, page, { mode: 'deny' }, `consent_csrf=${value}`).expect(403);
+      const res = await submitConsent(app, page, { mode: 'create', confirm: 'yes' }).expect(302);
+      const session = setCookies(res)[0] ?? '';
+      expect(session).toMatch(/^__Host-shares_session=.+; Path=\/; .*Secure; SameSite=Strict/);
+      expect(session).not.toContain('Domain');
+    } finally {
+      config.publicBaseUrl.protocol = protocol;
+    }
   });
 });

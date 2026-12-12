@@ -169,6 +169,54 @@ share key in the clear.
   as `stale-key`, so a revoked friend's data stops at habits-server; this cannot take back what was
   already decrypted.
 
+## Web session started on consent
+
+Allowing an app on the consent page also starts the web session of `/friend`, so the user does not
+type the password twice. This section records the review of that step.
+
+**What is created.** The same session as a sign-in on `/friend`: a freshly sealed JWE (own HKDF
+key) with `blobId`, `blobKey` and a new CSRF nonce in an `HttpOnly`, `SameSite=Strict` cookie,
+`Secure` over https, valid 15 minutes. Over https it is called `__Host-shares_session` (path `/`,
+no `Domain`), over plain http (local development) `shares_session` (path `/shares`).
+
+**Who can trigger it.** Only a `POST /authorize/consent` that passes all of these:
+
+1. an unexpired request token, sealed by this server during `GET /authorize`;
+2. the consent cookie matching the nonce inside that token (double submit);
+3. `Sec-Fetch-Site`, if the browser sends it, being `same-origin` or `none`;
+4. a valid password, typed by the user or newly generated for this page.
+
+Cancel, a wrong password or a missing confirmation start no session.
+
+**Login CSRF and session fixation.** The dangerous case is not an attacker reading a session (the
+cookie never leaves the user's browser) but planting _their own_ vault in the victim's browser:
+the victim would then add their phone to it and share habits to the attacker. An attacker can
+obtain a request token, its nonce and a password of their own, so the POST must not be forgeable:
+
+- a cross-site form carries no `SameSite=Strict` cookie, so check 2 fails;
+- a sibling subdomain counts as same-site and could try to plant the consent cookie. Over https the
+  cookie has the `__Host-` prefix, which a subdomain cannot set, and check 3 rejects its form.
+  `Origin` is not usable here: with `Referrer-Policy: no-referrer` browsers send `null`;
+- the session cookie has the same prefix, so it cannot be planted directly either;
+- a session is always new. No session id or nonce from the request is adopted; an existing session
+  for another vault is replaced only when the user enters the other password.
+
+The JSON login on `/shares/api/login` cannot be forged from another origin: the JSON body needs a
+CORS preflight and this server sends no CORS headers.
+
+**The connecting app** (the OAuth client) never sees the cookie. An app that shows the consent page
+in its own embedded web view (against RFC 8252) could read it, but such an app already sees the
+password that is typed there. A malicious client can lead a user to the consent page; allowing it
+is the OAuth consent itself. The page names the client (a self-chosen name) and, under "How this
+works", the host the answer goes to; the session adds nothing to what such a client obtains.
+
+**Lingering session.** A user may not notice that they are signed in. The consent page says so, the
+session ends after 15 minutes and `/friend` offers to sign out. On a shared computer the next person
+could use it until then: they
+could see habit names and friends, remove them, delete the data or add their own phone as a friend
+(which shows them nothing, as this server never shares habits). A session is not limited to the
+scopes the client asked for: it belongs to the user, not to the client.
+
 ## Residual risks
 
 - The operator is trusted while a request runs (by design).

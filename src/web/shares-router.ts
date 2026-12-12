@@ -84,7 +84,7 @@ export function createSharesRouter(
   });
 
   router.get('/shares/api/session', async (req, res) => {
-    const session = await readSession(req);
+    const session = await readSession(req, secureCookies);
     res.json(session === undefined ? { loggedIn: false } : { loggedIn: true, csrf: session.csrf });
   });
 
