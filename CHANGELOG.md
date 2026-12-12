@@ -1,3 +1,9 @@
+## [3.3.0](https://github.com/improvemess/habits-mcp-server/compare/v3.2.0...v3.3.0) (2026-12-12)
+
+### Features
+
+* give the web pages one design with dark mode, mobile layout and German ([#58](https://github.com/improvemess/habits-mcp-server/issues/58)) ([c062014](https://github.com/improvemess/habits-mcp-server/commit/c06201487fe5fbde1dff64bc8228975850293a70))
+
 ## [3.2.0](https://github.com/improvemess/habits-mcp-server/compare/v3.1.0...v3.2.0) (2026-12-12)
 
 ### Features
