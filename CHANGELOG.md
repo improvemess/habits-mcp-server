@@ -1,3 +1,9 @@
+## [3.2.0](https://github.com/improvemess/habits-mcp-server/compare/v3.1.0...v3.2.0) (2026-12-12)
+
+### Features
+
+* show who shared a habit, and its real name ([#57](https://github.com/improvemess/habits-mcp-server/issues/57)) ([d06b7e0](https://github.com/improvemess/habits-mcp-server/commit/d06b7e0562986c487e836d8467bfc3787a75b89a))
+
 ## [3.1.0](https://github.com/improvemess/habits-mcp-server/compare/v3.0.2...v3.1.0) (2026-12-12)
 
 ### Features
