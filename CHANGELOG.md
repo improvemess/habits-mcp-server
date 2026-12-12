@@ -1,3 +1,17 @@
+## [3.0.0](https://github.com/improvemess/habits-mcp-server/compare/v2.0.0...v3.0.0) (2026-12-12)
+
+### ⚠ BREAKING CHANGES
+
+* the add_share tool, the /shares/add page, POST /shares/api/shares and
+  ADD_SHARE_MAX_PER_HOUR are removed. Add this server as a friend via /friend instead. Listing and
+  removing shares and deleting all data moved to /friend; existing invite shares keep working.
+* tool calls of a token without habits-share:manage no longer process the grants
+  inbox.
+
+### Features
+
+* redeem grants only with habits-share:manage, mark friends links with kind=mcp ([#42](https://github.com/improvemess/habits-mcp-server/issues/42)) ([729cbc0](https://github.com/improvemess/habits-mcp-server/commit/729cbc0d63426f542d88442463f36180bf1d7021))
+
 ## [2.0.0](https://github.com/improvemess/habits-mcp-server/compare/v1.9.0...v2.0.0) (2026-12-12)
 
 ### ⚠ BREAKING CHANGES
