@@ -14,6 +14,7 @@ import {
   FriendPinFailedError,
   FriendRequestClosedError,
   FriendServerError,
+  VerificationRefusedError,
   type FriendService,
 } from '../friends/friend-service.js';
 import { UnsafeShareHostError } from '../security/unsafe-share-host-error.js';
@@ -66,6 +67,9 @@ function mapFriendError(error: unknown): ApiError {
   if (error instanceof FingerprintMismatchError) {
     return answer(409, 'fingerprint_mismatch', 'fingerprintMismatch');
   }
+  if (error instanceof VerificationRefusedError) {
+    return answer(409, 'verification_refused', 'verificationRefused');
+  }
   if (error instanceof FriendNotFoundError) {
     return answer(404, 'not_found', 'notFound');
   }
@@ -116,6 +120,17 @@ function assistantName(req: Request): string | undefined | null {
   return name === '' ? undefined : name;
 }
 
+/** The emoji indices on screen: undefined if none were shown, null when unusable. */
+function shownEmojis(req: Request): number[] | undefined | null {
+  const raw = (req.body as Record<string, unknown> | undefined)?.['emojis'];
+  if (raw === undefined) {
+    return undefined;
+  }
+  const valid =
+    Array.isArray(raw) && raw.length <= 7 && raw.every((i) => Number.isInteger(i as number));
+  return valid ? (raw as number[]) : null;
+}
+
 /** The JSON API behind the `/friend` page. Mounted under `/shares/api` so it shares the session cookie, CSRF check and rate limits. */
 export function registerFriendRoutes(router: Router, friends: FriendService): void {
   router.get('/shares/api/friend/overview', async (req, res) => {
@@ -164,12 +179,51 @@ export function registerFriendRoutes(router: Router, friends: FriendService): vo
     const server = stringField(req, 'serverBaseUrl', MAX_URL_LENGTH);
     const requestId = stringField(req, 'requestId', MAX_ID_LENGTH);
     const fingerprint = stringField(req, 'fingerprint', MAX_ID_LENGTH);
-    if (server === undefined || requestId === undefined || fingerprint === undefined) {
+    const emojis = shownEmojis(req);
+    if (
+      server === undefined ||
+      requestId === undefined ||
+      fingerprint === undefined ||
+      emojis === null
+    ) {
+      res.status(400).json({ error: 'bad_request', message: texts(req).api.incomplete });
+      return;
+    }
+    const later = (req.body as Record<string, unknown>)['later'] === true;
+    try {
+      res.json({
+        friend: await friends.accept(session.blob, server, requestId, {
+          fingerprint,
+          emojis,
+          later,
+        }),
+      });
+    } catch (error) {
+      sendError(res, error);
+    }
+  });
+
+  router.post('/shares/api/friend/verify', requireJson, async (req, res) => {
+    const session = await authedWithCsrf(req, res);
+    if (session === undefined) {
+      return;
+    }
+    const server = stringField(req, 'serverBaseUrl', MAX_URL_LENGTH);
+    const friendshipId = stringField(req, 'friendshipId', MAX_ID_LENGTH);
+    const fingerprint = stringField(req, 'fingerprint', MAX_ID_LENGTH);
+    const emojis = shownEmojis(req);
+    if (
+      server === undefined ||
+      friendshipId === undefined ||
+      fingerprint === undefined ||
+      emojis === null
+    ) {
       res.status(400).json({ error: 'bad_request', message: texts(req).api.incomplete });
       return;
     }
     try {
-      res.json({ friend: await friends.accept(session.blob, server, requestId, fingerprint) });
+      await friends.verify(session.blob, server, friendshipId, { fingerprint, emojis });
+      res.json({ checked: true });
     } catch (error) {
       sendError(res, error);
     }

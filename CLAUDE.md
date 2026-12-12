@@ -45,9 +45,11 @@ domain.
 - `src/logging.test.ts` drives every route and tool with sentinel secrets; when you add a route or
   tool, add it there. The final error handler in `app.ts` must never echo or log error messages.
 - The vault is a versioned document `{ version: 2, identities, friends, shares }`
-  (`src/vault/vault-document.ts`). v1 (`{ shares }`, envelope byte 1) is read as v2 and always written
-  back as v2; unknown versions fail closed. Use `updateVault` to change identities/friends and
-  `updateShares` to change only shares.
+  (`src/vault/vault-document.ts`); with emoji verification records it is version 3 with
+  `verifications`, otherwise still written as 2 so that earlier releases can read it. v1
+  (`{ shares }`, envelope byte 1) is read too; unknown versions fail closed. Use `updateVault` to
+  change identities/friends and `updateShares` to change only shares. Keep new fields optional and
+  count new data against the size budget in `src/vault/seal.ts`.
 - Redeeming a grant is the irreversible step: decrypt the blob first, then redeem, then write.
 
 ### Outbound requests (SSRF guard)
@@ -68,7 +70,7 @@ empty = any public host) is parsed into `config.allowedShareHosts`. See
   in-memory only ([auth-code-store.ts](src/oauth/auth-code-store.ts)).
 - The consent page ([consent-page.ts](src/oauth/consent-page.ts),
   [consent-router.ts](src/oauth/consent-router.ts)) carries its state in an encrypted hidden field
-  and a double-submit CSRF cookie; no scripts, CSP with nonce. Wrong connect codes must always give
+  and a double-submit CSRF cookie; CSP with nonce. Wrong connect codes must always give
   the same generic error. Never log request bodies or query strings (the access log prints paths
   only).
 - MCP tools get the caller's vault from [src/mcp/auth-context.ts](src/mcp/auth-context.ts):
@@ -80,14 +82,24 @@ empty = any public host) is parsed into `config.allowedShareHosts`. See
   [src/mcp/tools/share-management.ts](src/mcp/tools/share-management.ts) (`remove_share` and
   `delete_all_shares` need `habits-share:manage`, `list_shares` read or manage).
   `createApp({ syncService, shareHostOptions })` injects the `ShareSyncService` and SSRF options.
-- The web pages: the consent page and `/friend` ([src/web/](src/web)), the only page with a script.
+- The web pages: the consent page and `/friend` ([src/web/](src/web)). `/friend` is static HTML per
+  view ([page.ts](src/web/friend/page.ts)) plus a nonced client script
+  ([script.ts](src/web/friend/script.ts) and `client-*.ts`, `String.raw` browser JavaScript that is
+  not type-checked; `friend-router.test.ts` checks that it parses and finds its element ids). The
+  consent page has a small script of its own ([consent-script.ts](src/oauth/consent-script.ts)).
+  Texts are in `src/web/i18n/{en,de}.ts` (parity is tested), styles in `src/web/ui/styles.ts`,
+  headers in `src/web/security.ts`; design and word list are in improvemess/habits
+  `docs/design/friends/`.
   Session = JWE cookie (`session` token purpose, 15 min, blobId + blobKey + csrf), CSRF =
   JSON-only + `X-CSRF-Token` double submit. Reuses `applyPageSecurity`/`layout` from the consent
   page.
 - Link-less sharing: `IdentityService` (`src/identity/`) registers and signs in the vault's device
   identity per habits-server; `FriendService` (`src/friends/`) and the `/friend` page
-  (`src/web/friend-*.ts`, router in `src/web/shares-router.ts`, API under `/shares/api/*`) issue friends links and confirm
-  requests; `InboxService` (`src/inbox/`) applies grants at the start of read tools (throttled, only with
+  (API in `src/web/friend-routes.ts`, router in `src/web/shares-router.ts`, under `/shares/api/*`)
+  issue friends links and confirm requests. This server is always the issuer of the emoji
+  verification (habits-server `docs/link-less-sharing.md` 3.8): the record is stored before the link
+  gets `sas=1`, and locked (`src/friends/verification-store.ts`) before anything is revealed;
+   `InboxService` (`src/inbox/`) applies grants at the start of read tools (throttled, only with
   `habits-share:manage`).
   See `docs/mcp-as-friend.md`.
 - Tests get a bearer for any vault identity with `bearer(identity?, scopes?)` from

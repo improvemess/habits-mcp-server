@@ -93,10 +93,15 @@ export const de: Texts = {
     noApp: 'Noch keine App?',
     tryAgain: 'Erneut versuchen',
     backToOverview: 'Zurück zur Übersicht',
-    compareTitle: 'Sicherheitsnummer vergleichen',
-    compareHint: 'Bestätige nur, wenn jede Ziffer gleich ist.',
     match: 'Sie stimmen überein',
     noMatch: 'Sie stimmen nicht überein',
+    later: 'Später',
+    shareUnchecked:
+      'Noch nicht geprüft. Vergleiche unter „Freunde und ihre Gewohnheiten“, bevor du etwas Privates teilst.',
+    emojiCheckLost:
+      'Dieser Server hat den Emoji-Vergleich früher angeboten und jetzt nicht. Du kannst weiterhin die Sicherheitsnummer vergleichen. Wenn du das nicht erwartet hast, verbinde dich nicht.',
+    landingEmojis:
+      'Nachdem du die Anfrage gesendet hast, zeigen die App und die Seite des Assistenten sieben Emojis. Vergleiche sie.',
     shareTitle: 'Gewohnheit teilen',
     connected: 'Verbunden',
     shareIntro: 'Teile jetzt in der App eine Gewohnheit.',
@@ -132,7 +137,34 @@ export const de: Texts = {
     waiting: 'Gilt einmal, bis {date}. Warte auf dein Handy...',
     copied: 'Link kopiert.',
     copyFailed: 'Kopieren ging nicht.',
-    wants: '{name} möchte sich verbinden. Zeigt dein Handy dieselbe Sicherheitsnummer?',
+    compareEmojisTitle: 'Emojis vergleichen',
+    compareNumberTitle: 'Sicherheitsnummer vergleichen',
+    wants: '{name} möchte sich verbinden.',
+    wantsEmojis:
+      '{name} möchte sich verbinden. Zeigt dein Handy dasselbe, in derselben Reihenfolge?',
+    wantsNumber: '{name} möchte sich verbinden. Zeigt dein Handy dieselbe Sicherheitsnummer?',
+    sameEmojisLater: 'Zeigt {name} dasselbe, in derselben Reihenfolge?',
+    sameNumberLater: 'Zeigt {name} dieselbe Sicherheitsnummer?',
+    emojiHint:
+      'Bestätige nur, wenn alle sieben gleich sind. Das Handy zeigt sie kurz nach dieser Seite.',
+    numberHint: 'Bestätige nur, wenn jede Ziffer gleich ist.',
+    position: '{n} von 7:',
+    notOffered:
+      'Die andere Seite hat nicht am Emoji-Vergleich teilgenommen, zum Beispiel eine ältere App. Vergleiche die Sicherheitsnummer. Wenn das Handy Emojis zeigt, nimm nicht an.',
+    unavailableCheck:
+      'Der Vergleich konnte noch nicht vorbereitet werden. Die Seite versucht es selbst erneut.',
+    refused:
+      'Warnung: Diese Anfrage hat eine Sicherheitsprüfung nicht bestanden. Es kann jemand dazwischen sein. Nimm sie nicht an.',
+    noMatch: 'Sie stimmen nicht überein',
+    decline: 'Ablehnen',
+    mismatch:
+      'Nicht verbunden, es wurde nichts geteilt. Ein Unterschied bedeutet, dass jemand dazwischen sein kann oder dass die Anfrage nicht von deinem Handy kam. Versuche es mit einem neuen Code erneut. Passiert es wieder, verbinde dich nicht über dieses Netzwerk.',
+    mismatchRemoved:
+      'Freund entfernt. Ein Unterschied bedeutet, dass jemand dazwischen sein kann oder dass es nicht dein Handy war. Wenn du Gewohnheiten mit diesem Assistenten geteilt hast, beende das Teilen in der App und wechsle auch die Schlüssel.',
+    checked: 'Geprüft',
+    notChecked: 'Nicht geprüft',
+    compare: 'Emojis vergleichen',
+    nowChecked: 'Geprüft.',
     friendWithoutName: 'Freund ohne Namen',
     declined: 'Nicht verbunden. Es wurde nichts geteilt.',
     turnOn: '{name} einschalten',
@@ -175,8 +207,9 @@ export const de: Texts = {
     ambiguousShare: 'Mehrere geteilte Gewohnheiten passen.',
     confirmRequired: 'Bestätige das Löschen.',
     internal: 'Etwas ist schiefgelaufen. Versuche es erneut.',
-    fingerprintMismatch:
-      'Die Sicherheitsnummer passt nicht zu dieser Anfrage. Vergleiche sie erneut.',
+    fingerprintMismatch: 'Das passt nicht mehr zu dieser Anfrage. Vergleiche erneut.',
+    verificationRefused:
+      'Diese Anfrage hat eine Sicherheitsprüfung nicht bestanden. Nimm sie nicht an.',
     notFound: 'Diese Anfrage oder diesen Freund gibt es nicht (mehr).',
     requestClosed: 'Diese Anfrage ist nicht mehr offen.',
     persistFailed:

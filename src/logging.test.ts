@@ -143,6 +143,12 @@ describe('logging hygiene', () => {
       serverBaseUrl: 'https://habits.example.com',
       requestId: BODY_SECRET,
     });
+    await authed(request(app).post('/shares/api/friend/verify')).send({
+      serverBaseUrl: 'https://habits.example.com',
+      friendshipId: BODY_SECRET,
+      fingerprint: BODY_SECRET,
+      emojis: [1, 2, 3, 4, 5, 6, 7],
+    });
     await authed(request(app).post('/shares/api/friend/remove')).send({
       serverBaseUrl: 'https://habits.example.com',
       friendshipId: BODY_SECRET,

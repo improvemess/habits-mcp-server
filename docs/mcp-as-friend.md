@@ -36,7 +36,7 @@ A **friends link** connects a user's phone to this server's identity once. In co
 link it contains **no secret**, only public values:
 
 ```text
-https://<instance>/friend#s=<habits-server base URL>&c=<friend code>&fp=<fingerprint>&v=1&kind=mcp
+https://<instance>/friend#s=<habits-server base URL>&c=<friend code>&fp=<fingerprint>&v=1&kind=mcp&sas=1
 ```
 
 - `s`: the habits-server the identity is registered on. Friends only work within one server, and
@@ -47,6 +47,8 @@ https://<instance>/friend#s=<habits-server base URL>&c=<friend code>&fp=<fingerp
 - `fp`: the fingerprint (safety number) of this server's public key for that user. The app pins the
   key from the link, so a server that later swaps the key is detected.
 - `kind=mcp`: tells the app that the friend it adds is an MCP server.
+- `sas=1`: this server offers the emoji comparison for the code. Only added if habits-server echoed
+  the commitment (`friends-sas-v1`).
 - The link can be opened as an app link, scanned as a QR code or pasted. Because it holds no
   secret, pasting it into a chat is harmless. The fragment is still used so that nothing reaches
   server logs.
@@ -59,8 +61,8 @@ MCP side's requirement list, not the final format.
 
 1. The user opens `/friend` on this server (signed in with the connect code),
    picks the habits-server and gets a friends link and a QR code.
-2. The Habits app opens the link, shows the fingerprint, and after confirmation adds "AI assistant" (or the chosen name) as a
-   friend and pins the key. The user can additionally compare the fingerprint shown on the page.
+2. The Habits app opens the link and, after confirmation, sends a friend request. The page shows it
+   with seven emojis (see below), the app shows them too, and the user answers on both.
 3. The user shares a habit in the app and picks the friend. The app uploads a sealed grant.
 4. On the next request of that user (a tool call of a client with `habits-share:manage`), this server fetches the inbox, unseals the
    grant with the identity key from the user's vault, redeems it for a per-friend reader token and
@@ -78,17 +80,35 @@ MCP side's requirement list, not the final format.
   the vault. habits-server cannot rename a friendship, so a new name applies to new links only.
   Identities registered earlier as "Claude" stay as they are: that name was only visible in the
   device list of the identity itself (and as the reader name of earlier redemptions).
-- The link is form B of the spec (`<instance>/friend#s=&c=&fp=&v=1&kind=mcp`, built with `URLSearchParams`).
+- The link is form B of the spec (`<instance>/friend#s=&c=&fp=&v=1&kind=mcp&sas=1`, built with `URLSearchParams`).
   The same page is its landing page: it reads the fragment client-side and offers
   `improvemess-habits://friend?...`. The fragment is never sent to the server.
 - The fingerprint in the link is the one recomputed locally from the stored keys; a friend code
   response that names another fingerprint is refused. The QR code is computed server-side as one SVG
   path and drawn with DOM calls (no markup injection, no client-side library).
-- Friend requests are confirmed on this page (the spec's issuer side): the user ticks that the
-  fingerprint matches the app, the page sends the fingerprint back, and the server accepts only if it
-  equals the one recomputed from the requester's keys at that moment. Then the requester's root keys
-  are pinned in the vault `friends`. Removing a friend ends the friendship on habits-server and drops
-  the pin.
+- Friend requests are confirmed on this page. The page sends back the safety number and, if shown,
+  the emojis, and the server accepts only if both still belong to the request at that moment. After
+  the accept the keys are recomputed once more and only then pinned in the vault `friends`, marked
+  as checked or (after "Later") not checked. Removing a friend ends the friendship on habits-server
+  and drops the pin.
+
+## Emoji comparison
+
+This server is always the **issuer** of habits-server
+`docs/link-less-sharing.md`, section 3.8; the protocol rules are implemented in
+`@improvemess/lib-habits-share`.
+
+1. With every friend code it draws a new random value, sends the commitment to it and its own keys
+   to habits-server, and stores the record in the vault **before** the link is shown. If
+   habits-server does not echo the commitment there is no `sas=1` and only digits can be compared;
+   if that server offered the comparison before, the page warns.
+2. On every load of the page, for each pending request: the record is locked to that requester
+   (compare-and-set in the vault; an existing lock is never replaced, and a failed write reveals
+   nothing), then the value is revealed, then the emojis are shown.
+3. Another requester or value for a locked record, or a request from an own identity, shows a
+   warning and cannot be accepted.
+4. Records are dropped when the request is declined, the friend is removed, or once no request can
+   use them any more (code expiry plus 7 days). At most 20 are kept.
 
 ## Vault format v2
 
@@ -96,7 +116,12 @@ The vault document is today a list of shares (`ShareEntry[]`). It becomes a vers
 
 ```text
 { version: 2, identities: [...], friends: [...], shares: [...] }
+{ version: 3, identities: [...], friends: [...], shares: [...], verifications: [...] }
 ```
+
+Version 3 is written only while the vault holds emoji verification records, so a vault without them
+stays readable by earlier releases. Friend entries carry `verified` and the indices of the emojis
+(`sasIndices`); entries without `verified` come from earlier releases and count as checked.
 
 - `identities`: per habits-server an X25519 key pair (private key included), the registered key id
   and the server URL.
@@ -158,7 +183,7 @@ Implemented in `src/inbox/inbox-service.ts` (`InboxService`), called at the star
 | End-to-end encryption             | Unchanged. habits-server stays blind; the grant is sealed to the identity's public key.                                                                                                               |
 | Operator trust                    | Unchanged: the operator can read habits while a request is processed. At rest, the identity key is protected by `blobKey`.                                                                            |
 | Metadata                          | habits-server learns who is friends with whom and who received which share. Documented in the privacy statement.                                                                                      |
-| Key swap at first contact         | A malicious habits-server could present a wrong public key. Mitigations: fingerprint in the link, pinning in the app, manual fingerprint comparison.                                                  |
+| Key swap at first contact         | A malicious habits-server could present a wrong public key. Mitigations: fingerprint in the link, pinning in the app, comparing emojis or safety number.                                              |
 | Lost connect code                 | The identity key is lost with the vault. Friendships and pending grants on habits-server are orphaned and expire there; the user connects again with a new link. Shares must be shared again.         |
 | Retention cleanup                 | Deleting an unused vault also deletes the identity. The cleanup has no `blobKey` and cannot deregister the key; habits-server must expire unused device keys on its own.                              |
 | Data deletion by the user         | The user can deregister the key and remove friendships first (they hold `blobKey`), then delete the vault. `delete_all_shares` and the web page do this (best effort, partial failures are reported). |

@@ -124,7 +124,7 @@ in English or German, chosen from `Accept-Language`. They load nothing external;
 scripts carry the CSP nonce.
 
 `<PUBLIC_BASE_URL>/friend` is the only web page besides the OAuth consent page. It leads a new user
-through adding the assistant in the app (friend link and QR code), comparing the safety number and
+through adding the assistant in the app (friend link and QR code), comparing emojis and
 sharing a habit; later it shows friends with the habits they share, removes them and deletes all
 your data. It checks for new requests and habits while it is visible.
 

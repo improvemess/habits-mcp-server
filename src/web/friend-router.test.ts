@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import {
+  EmojiVerificationService,
   FriendApiError,
   parseFriendLink,
   ShareIdentityService,
   ShareSyncError,
+  type FriendRequest,
+  type SasRevealOptions,
   type ShareSyncService,
 } from '@improvemess/lib-habits-share';
 import { createApp } from '../app.js';
@@ -28,6 +31,9 @@ const peerKeys = {
   displayName: 'Alice',
 };
 
+const emojis = EmojiVerificationService.createInstance();
+const REQUESTER_NONCE = 'r'.repeat(43);
+
 type Fn = ReturnType<typeof vi.fn>;
 
 function setup(over: Record<string, unknown> = {}): {
@@ -36,6 +42,8 @@ function setup(over: Record<string, unknown> = {}): {
   fns: Record<string, Fn>;
 } {
   const store = new MemoryVaultStore();
+  // The values habits-server would relay: the commitment of the last code, once one was made.
+  const relay: { commitment?: string } = {};
   const fns: Record<string, Fn> = {
     registerIdentityOrFail: vi.fn(() => Promise.resolve({ identityId: 'me-1' })),
     signInOrFail: vi.fn(() =>
@@ -45,23 +53,40 @@ function setup(over: Record<string, unknown> = {}): {
       }),
     ),
     deleteIdentityOrFail: vi.fn(() => Promise.resolve()),
-    createFriendCodeOrFail: vi.fn(() => {
-      // The code response names the fingerprint of the key that was registered.
-      const registration = fns['registerIdentityOrFail']?.mock.calls[0]?.[1] as {
-        x25519PublicKey: string;
-        ed25519PublicKey: string;
-      };
-      return Promise.resolve({
-        codeId: 'c1',
-        code: 'Zq3v1mT0cX8yWb2nA5rK4g',
-        url: `${SERVER}/friend/Zq3v1mT0cX8yWb2nA5rK4g`,
-        fingerprint: lib.computeFingerprintOrFail(
-          registration.x25519PublicKey,
-          registration.ed25519PublicKey,
+    createVerifiableFriendCodeOrFail: vi.fn(
+      (server: string, _token: string, options: { issuerFingerprint: string }) => {
+        // The code response names the fingerprint of the key that was registered.
+        const registration = fns['registerIdentityOrFail']?.mock.calls[0]?.[1] as {
+          x25519PublicKey: string;
+          ed25519PublicKey: string;
+        };
+        const draft = emojis.createIssuerDraftOrFail(server, options.issuerFingerprint);
+        const code = 'Zq3v1mT0cX8yWb2nA5rK4g';
+        const expiresAt = '2027-01-01T00:00:00.000Z';
+        relay.commitment = draft.commitment;
+        return Promise.resolve({
+          friendCode: {
+            codeId: 'c1',
+            code,
+            url: `${SERVER}/friend/${code}`,
+            fingerprint: lib.computeFingerprintOrFail(
+              registration.x25519PublicKey,
+              registration.ed25519PublicKey,
+            ),
+            expiresAt,
+          },
+          sas: { ...draft, code, expiresAt },
+        });
+      },
+    ),
+    // The real client rules of the library, without the call that stores the value on the server.
+    revealFriendRequestOrFail: vi.fn(
+      (server: string, _token: string, friendRequest: FriendRequest, options: SasRevealOptions) =>
+        emojis.revealToRequesterOrFail(server, friendRequest, options, () =>
+          (fns['reveal'] as unknown as () => Promise<void>)(),
         ),
-        expiresAt: '2027-01-01T00:00:00.000Z',
-      });
-    }),
+    ),
+    reveal: vi.fn(() => Promise.resolve()),
     listFriendRequestsOrFail: vi.fn(() =>
       Promise.resolve([
         {
@@ -71,6 +96,9 @@ function setup(over: Record<string, unknown> = {}): {
           peer: peerKeys,
           createdAt: 'x',
           expiresAt: '2027-01-01T00:00:00.000Z',
+          ...(relay.commitment === undefined
+            ? {}
+            : { sas: { commitment: relay.commitment, requesterNonce: REQUESTER_NONCE } }),
         },
         {
           requestId: 'req-old',
@@ -165,6 +193,7 @@ describe('GET /friend', () => {
     expect(text).toContain('They match</button>');
     expect(text).toContain("They don't match</button>");
     expect(text).toContain('fingerprint: request.fingerprint');
+    expect(text).toContain('id="later"');
   });
 
   it('has a script that parses, in both languages', async () => {
@@ -267,18 +296,21 @@ describe('friends API', () => {
     await createLink(ctx, s);
     await createLink(ctx, s);
     expect(ctx.fns['registerIdentityOrFail']).toHaveBeenCalledTimes(1);
-    expect(ctx.fns['createFriendCodeOrFail']).toHaveBeenCalledTimes(2);
+    expect(ctx.fns['createVerifiableFriendCodeOrFail']).toHaveBeenCalledTimes(2);
   });
 
   it('refuses a link when the server claims another fingerprint for the identity', async () => {
     const lying = setup({
-      createFriendCodeOrFail: vi.fn(() =>
+      createVerifiableFriendCodeOrFail: vi.fn(() =>
         Promise.resolve({
-          codeId: 'c',
-          code: 'Zq3v1mT0cX8yWb2nA5rK4g',
-          url: 'u',
-          fingerprint: '8'.repeat(60),
-          expiresAt: 'x',
+          friendCode: {
+            codeId: 'c',
+            code: 'Zq3v1mT0cX8yWb2nA5rK4g',
+            url: 'u',
+            fingerprint: '8'.repeat(60),
+            expiresAt: 'x',
+          },
+          sas: undefined,
         }),
       ),
     });
@@ -329,7 +361,9 @@ describe('friends API', () => {
     const ctx = setup();
     const s2 = await login(ctx.app);
     await createLink(ctx, s2);
-    ctx.fns['createFriendCodeOrFail']?.mockRejectedValueOnce(new ShareSyncError('SECRET'));
+    ctx.fns['createVerifiableFriendCodeOrFail']?.mockRejectedValueOnce(
+      new ShareSyncError('SECRET'),
+    );
     const again = await post(ctx.app, s2, 'link', { serverBaseUrl: SERVER });
     expect(again.status).toBe(502);
     expect((again.body as { message: string }).message).toContain('could not be reached');
@@ -339,19 +373,20 @@ describe('friends API', () => {
   it('sends the chosen or the neutral name with the friend code', async () => {
     const ctx = setup();
     const s = await login(ctx.app);
-    const nameOfLastCode = (): unknown => ctx.fns['createFriendCodeOrFail']?.mock.calls.at(-1)?.[2];
+    const nameOfLastCode = (): unknown =>
+      ctx.fns['createVerifiableFriendCodeOrFail']?.mock.calls.at(-1)?.[2];
 
     await post(ctx.app, s, 'link', { serverBaseUrl: SERVER, name: '  ' }).expect(201);
-    expect(nameOfLastCode()).toEqual({ displayName: 'AI assistant' });
+    expect(nameOfLastCode()).toMatchObject({ displayName: 'AI assistant' });
     await post(ctx.app, s, 'link', { serverBaseUrl: SERVER, name: ' Work bot ' }).expect(201);
-    expect(nameOfLastCode()).toEqual({ displayName: 'Work bot' });
+    expect(nameOfLastCode()).toMatchObject({ displayName: 'Work bot' });
     await post(ctx.app, s, 'link', { serverBaseUrl: SERVER }).expect(201);
-    expect(nameOfLastCode()).toEqual({ displayName: 'Work bot' });
+    expect(nameOfLastCode()).toMatchObject({ displayName: 'Work bot' });
     expect((await vaultOf(ctx.store, s)).identities[0]?.displayName).toBe('Work bot');
 
     await post(ctx.app, s, 'link', { serverBaseUrl: SERVER, name: 'x'.repeat(41) }).expect(400);
     await post(ctx.app, s, 'link', { serverBaseUrl: SERVER, name: 7 }).expect(400);
-    expect(ctx.fns['createFriendCodeOrFail']).toHaveBeenCalledTimes(3);
+    expect(ctx.fns['createVerifiableFriendCodeOrFail']).toHaveBeenCalledTimes(3);
   });
 
   it('lists pending requests with a locally recomputed fingerprint and the active friends', async () => {
@@ -407,6 +442,7 @@ describe('friends API', () => {
       serverBaseUrl: SERVER,
       requestId: 'req-1',
       fingerprint: lib.formatFingerprint(peerFp),
+      later: true,
     });
     expect(ok.status).toBe(200);
     expect(ctx.fns['acceptFriendRequestOrFail']).toHaveBeenCalledWith(
@@ -445,11 +481,14 @@ describe('friends API', () => {
     const ctx = setup();
     const s = await login(ctx.app);
     await createLink(ctx, s);
+    // The lock is stored by the page load, so that the next write is the pin.
+    await request(ctx.app).get('/shares/api/friend/overview').set('Cookie', s.cookie).expect(200);
     vi.spyOn(ctx.store, 'put').mockRejectedValueOnce(new Error('disk SECRET'));
     const res = await post(ctx.app, s, 'accept', {
       serverBaseUrl: SERVER,
       requestId: 'req-1',
       fingerprint: peerFp,
+      later: true,
     });
     expect(res.status).toBe(500);
     expect((res.body as { error: string }).error).toBe('persist_failed');
@@ -480,6 +519,7 @@ describe('friends API', () => {
       serverBaseUrl: SERVER,
       requestId: 'req-1',
       fingerprint: peerFp,
+      later: true,
     }).expect(200);
     await post(ctx.app, s, 'remove', { serverBaseUrl: SERVER, friendshipId: 'fr-1' }).expect(200);
     expect(ctx.fns['removeFriendshipOrFail']).toHaveBeenCalledWith(SERVER, 'it_session', 'fr-1');
@@ -489,6 +529,7 @@ describe('friends API', () => {
       serverBaseUrl: SERVER,
       requestId: 'req-1',
       fingerprint: peerFp,
+      later: true,
     }).expect(200);
     ctx.fns['removeFriendshipOrFail']?.mockRejectedValueOnce(
       new FriendApiError('friendship_not_found', 404),
@@ -515,6 +556,275 @@ describe('friends API', () => {
       .set('Cookie', s.cookie)
       .expect(200);
     expect((overview.body as { identities: unknown[] }).identities).toEqual([]);
+  });
+});
+
+interface Shown {
+  status: string;
+  indices?: number[];
+  emojis?: { emoji: string; names: { en: string; de: string } }[];
+  reason?: string;
+}
+
+interface Overview {
+  requests: { requestId: string; fingerprint: string; verification: Shown }[];
+  friends: { friendshipId: string; checked: boolean; verification?: Shown }[];
+}
+
+async function overviewOf(ctx: ReturnType<typeof setup>, s: Login): Promise<Overview> {
+  const res = await request(ctx.app)
+    .get('/shares/api/friend/overview')
+    .set('Cookie', s.cookie)
+    .expect(200);
+  return res.body as Overview;
+}
+
+async function linked(
+  over: Record<string, unknown> = {},
+): Promise<{ ctx: ReturnType<typeof setup>; s: Login }> {
+  const ctx = setup(over);
+  const s = await login(ctx.app);
+  await createLink(ctx, s).expect(201);
+  return { ctx, s };
+}
+
+/** What the page sends for the pending request it shows. */
+async function answerTo(
+  ctx: ReturnType<typeof setup>,
+  s: Login,
+): Promise<{ serverBaseUrl: string; requestId: string; fingerprint: string; emojis: number[] }> {
+  const [shown] = (await overviewOf(ctx, s)).requests;
+  return {
+    serverBaseUrl: SERVER,
+    requestId: 'req-1',
+    fingerprint: shown?.fingerprint ?? '',
+    emojis: shown?.verification.indices ?? [],
+  };
+}
+
+/** A pending request with the given `sas`, as habits-server would relay it. */
+function requestsWith(sas: unknown, state = 'pending', peerOf = peerKeys): Fn {
+  return vi.fn(() =>
+    Promise.resolve([
+      { requestId: 'req-1', direction: 'incoming', state, peer: peerOf, expiresAt: 'x', sas },
+    ]),
+  );
+}
+
+describe('emoji verification', () => {
+  it('stores the value before the link offers sas=1, after kind=mcp', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    const res = await createLink(ctx, s).expect(201);
+    expect((res.body as { link: string }).link).toContain('&kind=mcp&sas=1');
+    const doc = await vaultOf(ctx.store, s);
+    expect(doc.verifications).toHaveLength(1);
+    expect(doc.identities[0]?.sasOffered).toBe(true);
+    expect(res.text).not.toContain(doc.verifications[0]?.issuerNonce);
+  });
+
+  it('gives no link when the value cannot be stored', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    await createLink(ctx, s).expect(201);
+    vi.spyOn(ctx.store, 'put').mockRejectedValueOnce(new Error('disk'));
+    await createLink(ctx, s).expect(500);
+  });
+
+  it('offers no sas=1 without the echo and warns if the server offered it before', async () => {
+    const ctx = setup();
+    const s = await login(ctx.app);
+    const without = (): Promise<unknown> => {
+      const registration = ctx.fns['registerIdentityOrFail']?.mock.calls[0]?.[1] as {
+        x25519PublicKey: string;
+        ed25519PublicKey: string;
+      };
+      return Promise.resolve({
+        friendCode: {
+          code: 'Zq3v1mT0cX8yWb2nA5rK4g',
+          fingerprint: lib.computeFingerprintOrFail(
+            registration.x25519PublicKey,
+            registration.ed25519PublicKey,
+          ),
+          expiresAt: '2027-01-01T00:00:00.000Z',
+        },
+        sas: undefined,
+      });
+    };
+    ctx.fns['createVerifiableFriendCodeOrFail']?.mockImplementationOnce(without as () => void);
+    const older = await createLink(ctx, s).expect(201);
+    expect(older.body).not.toHaveProperty('emojiCheckLost');
+    expect((older.body as { link: string }).link).not.toContain('sas=1');
+
+    await createLink(ctx, s).expect(201);
+    ctx.fns['createVerifiableFriendCodeOrFail']?.mockImplementationOnce(without as () => void);
+    const lost = await createLink(ctx, s).expect(201);
+    expect(lost.body).toMatchObject({ emojiCheckLost: true });
+    expect((lost.body as { link: string }).link).not.toContain('sas=1');
+  });
+
+  it('locks and reveals on page load, shows seven emojis and writes the lock only once', async () => {
+    const { ctx, s } = await linked();
+    const put = vi.spyOn(ctx.store, 'put');
+    const [first] = (await overviewOf(ctx, s)).requests;
+    expect(first?.verification.status).toBe('emojis');
+    expect(first?.verification.emojis).toHaveLength(7);
+    expect(ctx.fns['reveal']).toHaveBeenCalledTimes(1);
+    const record = (await vaultOf(ctx.store, s)).verifications[0];
+    expect(record?.lock).toEqual({
+      requesterFingerprint: peerFp,
+      requesterNonce: REQUESTER_NONCE,
+    });
+    const [again] = (await overviewOf(ctx, s)).requests;
+    expect(again?.verification).toEqual(first?.verification);
+    expect(put).toHaveBeenCalledTimes(1);
+  });
+
+  it('reveals nothing when the lock cannot be stored', async () => {
+    const { ctx, s } = await linked();
+    vi.spyOn(ctx.store, 'put').mockRejectedValueOnce(new Error('disk'));
+    const [shown] = (await overviewOf(ctx, s)).requests;
+    expect(shown?.verification).toEqual({ status: 'unavailable' });
+    expect(ctx.fns['reveal']).not.toHaveBeenCalled();
+  });
+
+  it('refuses another requester value for a locked code and requests from itself', async () => {
+    const { ctx, s } = await linked();
+    await overviewOf(ctx, s);
+    const commitment = (await vaultOf(ctx.store, s)).verifications[0]?.commitment;
+    ctx.fns['listFriendRequestsOrFail'] = requestsWith(undefined);
+    ctx.fns['listFriendRequestsOrFail'].mockImplementation(
+      requestsWith({ commitment, requesterNonce: 's'.repeat(43) }),
+    );
+    const [conflict] = (await overviewOf(ctx, s)).requests;
+    expect(conflict?.verification).toEqual({ status: 'refused' });
+    const res = await post(ctx.app, s, 'accept', {
+      serverBaseUrl: SERVER,
+      requestId: 'req-1',
+      fingerprint: peerFp,
+    });
+    expect(res.status).toBe(409);
+    expect((res.body as { error: string }).error).toBe('verification_refused');
+    expect(ctx.fns['acceptFriendRequestOrFail']).not.toHaveBeenCalled();
+
+    const me = (await vaultOf(ctx.store, s)).identities[0];
+    ctx.fns['listFriendRequestsOrFail'].mockImplementation(
+      requestsWith(undefined, 'pending', {
+        ...peerKeys,
+        x25519PublicKey: me?.x25519PublicKey ?? '',
+        ed25519PublicKey: me?.ed25519PublicKey ?? '',
+      }),
+    );
+    const [own] = (await overviewOf(ctx, s)).requests;
+    expect(own?.verification).toEqual({ status: 'refused' });
+  });
+
+  it('falls back to the safety number when the other side took no part', async () => {
+    const { ctx, s } = await linked();
+    ctx.fns['listFriendRequestsOrFail']?.mockImplementation(requestsWith(undefined));
+    const [shown] = (await overviewOf(ctx, s)).requests;
+    expect(shown?.verification).toEqual({ status: 'digits', reason: 'not-offered' });
+  });
+
+  it('pins a match as checked, with the emojis', async () => {
+    const { ctx, s } = await linked();
+    const answer = await answerTo(ctx, s);
+    const wrong = { ...answer, emojis: answer.emojis.map((i) => (i + 1) % 64) };
+    await post(ctx.app, s, 'accept', wrong).expect(409);
+    await post(ctx.app, s, 'accept', { ...answer, emojis: undefined }).expect(409);
+    await post(ctx.app, s, 'accept', { ...answer, emojis: 'x' }).expect(400);
+    expect(ctx.fns['acceptFriendRequestOrFail']).not.toHaveBeenCalled();
+
+    const res = await post(ctx.app, s, 'accept', answer).expect(200);
+    expect(res.body).toMatchObject({ friend: { checked: true } });
+    expect((await vaultOf(ctx.store, s)).friends[0]).toMatchObject({
+      verified: true,
+      sasIndices: answer.emojis,
+    });
+    expect((await overviewOf(ctx, s)).friends[0]?.verification).toBeUndefined();
+  });
+
+  it('does not pin when the accept returns other keys than the compared ones', async () => {
+    const other = lib.generateIdentity();
+    const { ctx, s } = await linked({
+      acceptFriendRequestOrFail: vi.fn(() =>
+        Promise.resolve({
+          friendshipId: 'fr-1',
+          peer: {
+            ...peerKeys,
+            x25519PublicKey: other.x25519.publicKey.toString('base64url'),
+          },
+        }),
+      ),
+    });
+    await post(ctx.app, s, 'accept', await answerTo(ctx, s)).expect(500);
+    expect((await vaultOf(ctx.store, s)).friends).toEqual([]);
+  });
+
+  it('accepts with "later" unchecked, repeats the reveal and takes the answer later', async () => {
+    const { ctx, s } = await linked();
+    const answer = await answerTo(ctx, s);
+    await post(ctx.app, s, 'accept', { ...answer, emojis: undefined, later: true }).expect(200);
+    expect((await vaultOf(ctx.store, s)).friends[0]?.verified).toBe(false);
+
+    const commitment = (await vaultOf(ctx.store, s)).verifications[0]?.commitment;
+    ctx.fns['listFriendRequestsOrFail']?.mockImplementation(
+      requestsWith({ commitment, requesterNonce: REQUESTER_NONCE }, 'accepted'),
+    );
+    ctx.fns['reveal']?.mockClear();
+    const [friend] = (await overviewOf(ctx, s)).friends;
+    expect(friend?.checked).toBe(false);
+    expect(friend?.verification?.indices).toEqual(answer.emojis);
+    expect(ctx.fns['reveal']).toHaveBeenCalledTimes(1);
+
+    const body = { serverBaseUrl: SERVER, friendshipId: 'fr-1', fingerprint: answer.fingerprint };
+    await post(ctx.app, s, 'verify', body).expect(409);
+    await post(ctx.app, s, 'verify', { ...body, friendshipId: 'nope' }).expect(404);
+    await post(ctx.app, s, 'verify', { serverBaseUrl: SERVER }).expect(400);
+    await post(ctx.app, s, 'verify', { ...body, emojis: answer.emojis }).expect(200);
+    expect((await overviewOf(ctx, s)).friends[0]?.checked).toBe(true);
+
+    ctx.fns['listFriendRequestsOrFail']?.mockImplementation(
+      requestsWith({ commitment, requesterNonce: 's'.repeat(43) }, 'accepted'),
+    );
+    await post(ctx.app, s, 'remove', { serverBaseUrl: SERVER, friendshipId: 'fr-1' }).expect(200);
+    const doc = await vaultOf(ctx.store, s);
+    expect(doc.friends).toEqual([]);
+    expect(doc.verifications).toEqual([]);
+  });
+
+  it('warns about an accepted friend whose security check fails', async () => {
+    const { ctx, s } = await linked();
+    const answer = await answerTo(ctx, s);
+    await post(ctx.app, s, 'accept', { ...answer, later: true }).expect(200);
+    const commitment = (await vaultOf(ctx.store, s)).verifications[0]?.commitment;
+    ctx.fns['listFriendRequestsOrFail']?.mockImplementation(
+      requestsWith({ commitment, requesterNonce: 's'.repeat(43) }, 'accepted'),
+    );
+    expect((await overviewOf(ctx, s)).friends[0]?.verification).toEqual({ status: 'refused' });
+  });
+
+  it('forgets the value of a declined request', async () => {
+    const { ctx, s } = await linked();
+    await overviewOf(ctx, s);
+    await post(ctx.app, s, 'decline', { serverBaseUrl: SERVER, requestId: 'req-1' }).expect(200);
+    expect((await vaultOf(ctx.store, s)).verifications).toEqual([]);
+  });
+
+  it('drops records that no request can use any more', async () => {
+    const { ctx, s } = await linked();
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-09T00:00:00.000Z') });
+    try {
+      const relogin = await request(ctx.app).post('/shares/api/login').send({ code: s.code });
+      const cookie = (relogin.headers['set-cookie'] as unknown as string[])[0] ?? '';
+      await request(ctx.app)
+        .get('/shares/api/friend/overview')
+        .set('Cookie', cookie.split(';')[0] ?? '')
+        .expect(200);
+      expect((await vaultOf(ctx.store, s)).verifications).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -15,7 +15,7 @@ const CLIENT_MAIN = String.raw`
   var IDLE_MS = 60000;
   var INBOX_MS = 61000;
   var VIEWS = ['loading', 'login', 'add', 'request', 'share', 'overview'];
-  var state = { view: '', overview: null, shares: [], adding: false, connected: null };
+  var state = { view: '', overview: null, shares: [], adding: false, connected: null, comparing: null };
   var timer = 0;
   var inboxAt = 0;
   var checking = null;
@@ -26,7 +26,7 @@ const CLIENT_MAIN = String.raw`
   function viewOf() {
     if (csrf === '') { return 'login'; }
     if (state.overview === null) { return 'loading'; }
-    if (state.overview.requests.length > 0) { return 'request'; }
+    if (state.overview.requests.length > 0 || state.comparing !== null) { return 'request'; }
     if (state.connected !== null) { return 'share'; }
     var nothing = state.overview.friends.length === 0 && state.shares.length === 0 && state.overview.unavailable.length === 0;
     return state.adding || nothing ? 'add' : 'overview';
@@ -49,6 +49,8 @@ const CLIENT_MAIN = String.raw`
 
   // Redraws only what changed, so that the automatic checks do not move the focus.
   function render() {
+    // Drops a later comparison whose friend is gone or checked by now.
+    if (state.comparing !== null && state.overview !== null) { subject(); }
     var view = viewOf();
     var changed = show(view);
     if (view === 'login' || view === 'loading') { rendered = ''; return; }
@@ -64,20 +66,14 @@ const CLIENT_MAIN = String.raw`
       $('back').hidden = state.overview.friends.length === 0 && state.shares.length === 0;
       if (changed) { prepareLink(); }
     }
-    if (view === 'request') { renderRequest(); }
+    if (view === 'request') { renderRequest(); } else { shownData = ''; }
     if (view === 'share') { renderShare(); }
-  }
-
-  function renderRequest() {
-    var request = state.overview.requests[0];
-    var name = request.displayName || T.friendWithoutName;
-    $('request-question').textContent = fill(T.wants, { name: name });
-    $('request-number').textContent = request.fingerprint;
   }
 
   function renderShare() {
     var friend = state.overview.friends.filter(function (f) { return f.friendshipId === state.connected.friendshipId; })[0];
     var identity = state.overview.identities[0];
+    $('share-unchecked').hidden = state.connected.checked;
     $('share-name').textContent = fill(T.turnOn, { name: identity ? identity.displayName : '' });
     var habits = habitsOf(state.connected.friendshipId);
     var done = habits.length > state.connected.habits;
@@ -155,6 +151,8 @@ const CLIENT_MAIN = String.raw`
     state.shares = [];
     state.adding = false;
     state.connected = null;
+    state.comparing = null;
+    shownData = '';
     inboxAt = 0;
     rendered = '';
     $('expiring').hidden = true;

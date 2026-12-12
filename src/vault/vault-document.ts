@@ -1,7 +1,13 @@
+import type { SasIssuerRecord } from '@improvemess/lib-habits-share';
 import { isShareEntry, type ShareEntry } from './share-entry.js';
 
 /** Version of the decrypted document (not the envelope byte of the ciphertext). */
 export const VAULT_DOCUMENT_VERSION = 2;
+/**
+ * Written instead of 2 only while the vault holds emoji verification records, so that vaults
+ * without them stay readable by earlier releases.
+ */
+export const VAULT_DOCUMENT_VERSION_VERIFICATIONS = 3;
 
 /**
  * A device identity registered on one habits-server: an X25519 key pair (grants) and an Ed25519
@@ -24,6 +30,8 @@ export interface IdentityEntry {
   createdAt: string;
   /** The name the user chose for this server; absent means the default name. */
   displayName?: string;
+  /** This habits-server echoed an emoji commitment once: warn if it stops doing so. */
+  sasOffered?: boolean;
 }
 
 /**
@@ -41,17 +49,25 @@ interface FriendEntry {
   ed25519PublicKey: string;
   addedAt: string;
   label?: string;
+  /**
+   * `false`: the user put the comparison off. `true` or absent (friends of earlier releases, who
+   * were only accepted after comparing the safety number): the user said that it matches.
+   */
+  verified?: boolean;
+  /** The seven emojis of the request, to compare later; absent if only digits were possible. */
+  sasIndices?: number[];
 }
 
 export interface VaultDocument {
-  version: typeof VAULT_DOCUMENT_VERSION;
   identities: IdentityEntry[];
   friends: FriendEntry[];
   shares: ShareEntry[];
+  /** Emoji verification values per friend code; `issuerNonce` is secret until revealed. */
+  verifications: SasIssuerRecord[];
 }
 
 export function emptyVault(): VaultDocument {
-  return { version: VAULT_DOCUMENT_VERSION, identities: [], friends: [], shares: [] };
+  return { identities: [], friends: [], shares: [], verifications: [] };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -69,7 +85,8 @@ function isIdentityEntry(value: unknown): value is IdentityEntry {
     typeof value['x25519PrivateKey'] === 'string' &&
     typeof value['ed25519PrivateKey'] === 'string' &&
     typeof value['createdAt'] === 'string' &&
-    (value['displayName'] === undefined || typeof value['displayName'] === 'string')
+    (value['displayName'] === undefined || typeof value['displayName'] === 'string') &&
+    (value['sasOffered'] === undefined || typeof value['sasOffered'] === 'boolean')
   );
 }
 
@@ -82,7 +99,30 @@ function isFriendEntry(value: unknown): value is FriendEntry {
     typeof value['x25519PublicKey'] === 'string' &&
     typeof value['ed25519PublicKey'] === 'string' &&
     typeof value['addedAt'] === 'string' &&
-    (value['label'] === undefined || typeof value['label'] === 'string')
+    (value['label'] === undefined || typeof value['label'] === 'string') &&
+    (value['verified'] === undefined || typeof value['verified'] === 'boolean') &&
+    (value['sasIndices'] === undefined ||
+      (Array.isArray(value['sasIndices']) &&
+        value['sasIndices'].every((i) => typeof i === 'number')))
+  );
+}
+
+function isVerificationRecord(value: unknown): value is SasIssuerRecord {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const lock = value['lock'];
+  return (
+    typeof value['serverBaseUrl'] === 'string' &&
+    typeof value['issuerFingerprint'] === 'string' &&
+    typeof value['issuerNonce'] === 'string' &&
+    typeof value['commitment'] === 'string' &&
+    typeof value['code'] === 'string' &&
+    typeof value['expiresAt'] === 'string' &&
+    (lock === undefined ||
+      (isRecord(lock) &&
+        typeof lock['requesterFingerprint'] === 'string' &&
+        typeof lock['requesterNonce'] === 'string'))
   );
 }
 
@@ -98,7 +138,8 @@ function migrateV1Share(value: unknown): unknown {
  *
  * - `formatVersion` 1: `{ shares }` without a `version` field; read as v2 with empty
  *   identities/friends, shares marked `source: 'invite'`.
- * - `formatVersion` 2: `{ version: 2, identities, friends, shares }`.
+ * - `formatVersion` 2: `{ version: 2, identities, friends, shares }`, read with no verifications.
+ * - `formatVersion` 3: the same with `verifications`.
  *
  * The version of the ciphertext envelope and of the document must agree.
  */
@@ -118,21 +159,28 @@ export function parseVaultDocument(raw: unknown, formatVersion: number): VaultDo
     }
     return { ...emptyVault(), shares: migrated };
   }
-  if (formatVersion === VAULT_DOCUMENT_VERSION) {
-    const { version, identities, friends, shares } = raw;
-    if (
-      version !== VAULT_DOCUMENT_VERSION ||
-      Object.keys(raw).length !== 4 ||
-      !Array.isArray(identities) ||
-      !identities.every(isIdentityEntry) ||
-      !Array.isArray(friends) ||
-      !friends.every(isFriendEntry) ||
-      !Array.isArray(shares) ||
-      !shares.every(isShareEntry)
-    ) {
-      return undefined;
-    }
-    return { version, identities, friends, shares };
+  if (
+    formatVersion !== VAULT_DOCUMENT_VERSION &&
+    formatVersion !== VAULT_DOCUMENT_VERSION_VERIFICATIONS
+  ) {
+    return undefined;
   }
-  return undefined;
+  const withVerifications = formatVersion === VAULT_DOCUMENT_VERSION_VERIFICATIONS;
+  const { version, identities, friends, shares } = raw;
+  const verifications = withVerifications ? raw['verifications'] : [];
+  if (
+    version !== formatVersion ||
+    Object.keys(raw).length !== (withVerifications ? 5 : 4) ||
+    !Array.isArray(identities) ||
+    !identities.every(isIdentityEntry) ||
+    !Array.isArray(friends) ||
+    !friends.every(isFriendEntry) ||
+    !Array.isArray(shares) ||
+    !shares.every(isShareEntry) ||
+    !Array.isArray(verifications) ||
+    !verifications.every(isVerificationRecord)
+  ) {
+    return undefined;
+  }
+  return { identities, friends, shares, verifications };
 }
