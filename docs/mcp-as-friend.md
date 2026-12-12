@@ -41,7 +41,7 @@ https://<instance>/friend#s=<habits-server base URL>&c=<friend code>&fp=<fingerp
 
 - `s`: the habits-server the identity is registered on. Friends only work within one server, and
   sharers can be on different servers, so the user picks it when creating the link (default
-  `https://habits.improvemess.com`).
+  `https://uhabits.oliverlorenz.com`).
 - `c`: a single-use, expiring friend code issued by habits-server
   ([habits-server#27](https://github.com/improvemess/habits-server/issues/27)).
 - `fp`: the fingerprint (safety number) of this server's public key for that user. The app pins the

@@ -152,7 +152,7 @@ Copy `.env.example` to `.env`.
 | `BLOB_RETENTION_DAYS`    | no       | Delete vaults unused this many days (default `365`, `0` disables)                   |
 | `CLEANUP_INTERVAL_HOURS` | no       | Hours between cleanup runs (default `24`)                                           |
 | `INBOX_THROTTLE_SECONDS` | no       | Minimum seconds between two inbox runs per vault (default `60`)                     |
-| `DEFAULT_HABITS_SERVER`  | no       | habits-server pre-filled on `/friend` (default `https://habits.improvemess.com`)    |
+| `DEFAULT_HABITS_SERVER`  | no       | habits-server pre-filled on `/friend` (default `https://uhabits.oliverlorenz.com`)  |
 
 The Docker image sets `DATA_DIR=/data` and declares it a volume; see [Deployment](docs/deployment.md).
 

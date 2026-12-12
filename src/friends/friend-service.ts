@@ -106,6 +106,7 @@ export interface FriendOverview {
 }
 
 const NOT_FOUND = new Set<string>(['friend_request_not_found', 'friendship_not_found']);
+const UNREACHABLE = new Set<UnsafeShareHostError['reason']>(['unresolvable', 'timeout']);
 const CLOSED = new Set<string>(['friend_request_not_pending', 'friend_request_expired']);
 
 function hostOf(url: string): string {
@@ -224,7 +225,8 @@ export class FriendService {
         }
       } catch (error) {
         const unsafe = unsafeCause(error);
-        if (unsafe !== undefined) {
+        // A server that is gone must not hide the other servers; other refusals are reported.
+        if (unsafe !== undefined && !UNREACHABLE.has(unsafe.reason)) {
           throw unsafe;
         }
         result.unavailable.push(hostOf(serverBaseUrl));
