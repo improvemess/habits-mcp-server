@@ -7,7 +7,7 @@ _operator_) runs. Ask the operator for the address of the instance; below it is 
 ## What this is
 
 Friends can share habits with you from the Improvemess Habits app. This server lets an AI
-assistant such as Claude read those shared habits for you: "How is Anna doing with her running
+assistant read those shared habits for you: "How is Anna doing with her running
 habit this week?"
 
 You connect your assistant to the instance once and add the instance as a friend in the Habits
@@ -22,13 +22,17 @@ to your shares so that it can decrypt them for you.
 
 - **The operator of the instance can read your habits while a request is processed.**
 - **habits-server cannot.**
-- The AI provider you use (for example Anthropic for Claude) receives whatever the assistant reads
-  for you, because it is part of the conversation.
+- The provider of your AI assistant receives whatever the assistant reads for you, because it is
+  part of the conversation.
 
 If you do not accept that the operator could read your shared habits, run your own instance or use
 the single-user [habits-share-server](https://github.com/improvemess/habits-share-server) yourself.
 
 ## Connect your assistant
+
+Any assistant that supports remote MCP servers over Streamable HTTP with OAuth works. Use
+`<instance>/mcp` as the server URL, then finish on the consent page. The steps for two common
+clients follow.
 
 ### Claude.ai
 
@@ -45,11 +49,6 @@ claude mcp add --transport http habits <instance>/mcp
 Then run `/mcp` inside Claude Code and sign in to `habits`. A browser window opens with the
 consent page.
 
-### Other MCP clients
-
-Any client that supports remote MCP servers over Streamable HTTP with OAuth works. Use
-`<instance>/mcp` as the server URL.
-
 ## The consent page and your connect code
 
 The consent page names the application that wants access and the permissions it requests. It asks
@@ -61,8 +60,8 @@ does not know it, and it is not stored. It is not a password you can reset.
 - **Create a new code** if this is your first connection. The code is shown **once**. Store it in
   your password manager, then tick "I have stored this code" and continue.
 - **Use an existing code** if you already have one. Several clients can share one code and
-  therefore see the same shares: use the same code for Claude.ai on the web and for Claude Code on
-  your laptop.
+  therefore see the same shares: for example, use the same code for the assistant in your browser
+  and for the one on your laptop.
 
 You will have to enter the code again whenever you connect another client, and after access
 expires (refresh tokens last 30 days when unused, and the operator may rotate the server secret,
@@ -83,18 +82,24 @@ and no share key ever passes through a chat.
 
 1. Open `<instance>/friend` in your browser and sign in with your connect code.
 2. Pick the habits-server your friends use (the default is `https://uhabits.oliverlorenz.com`; a
-   friend on another habits-server needs a separate link for that server) and press **Create
-   friends link**. You get a link, a QR code and a **fingerprint** (60 digits).
+   friend on another habits-server needs a separate link for that server). Optionally enter the
+   name the app shows for this server (default "AI assistant"), then press **Create friends
+   link**. You get a link, a QR code and a **fingerprint** (60 digits).
 3. Open the link on your phone or scan the QR code. The Habits app shows the fingerprint of the
    server. **Compare it with the one on the page**, then confirm in the app.
 4. Back on `<instance>/friend` the request appears under "Friend requests" with the fingerprint of
    your phone. Compare it with the one in the app, tick the box and press **Accept**. Nothing
    happens automatically; the page accepts only if the fingerprint you saw is the current one.
    Requests wait up to 7 days.
-5. In the Habits app share a habit and choose the new friend ("Claude" unless you named it
+5. In the Habits app share a habit and choose the new friend ("AI assistant" unless you named it
    otherwise). The share shows up the next time you use a tool of the assistant, usually within a
    minute; the assistant tells you what was added (name and host, never keys). This needs a
    client with the permission `habits-share:manage`; a read-only client does not fetch new shares.
+
+**Names.** One connect code means one friend, however many assistants use it. To tell two
+assistants apart, give each its own connect code and its own name. A new name applies to friends
+links you create afterwards; friends you already have keep the old one. To change it for an
+existing friend, remove the friend and connect again (the habits have to be shared again).
 
 The friends link contains **no secret**: the habits-server, a single-use code that expires after
 24 hours and a public fingerprint. Pasting it into a chat is harmless. It cannot be used to read
@@ -119,9 +124,9 @@ used there). Deleting your data yourself, with the code still at hand, cleans th
 Earlier versions could add a share from an invite link. That is no longer supported. Shares added
 that way stay readable and can be removed. If such a share stops working (for example with status
 `stale-key` after a key rotation), connect as a friend as described above, have the habit shared
-again and remove the old entry if it is still listed. The "Share with Claude / MCP" button of
-current app versions still creates an invite link and opens a page that no longer exists; use the
-friends link instead.
+again and remove the old entry if it is still listed. The share button for MCP
+assistants in current app versions still creates an invite link and opens a page that no longer
+exists; use the friends link instead.
 
 ## Remove shares
 

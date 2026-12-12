@@ -1,10 +1,11 @@
 import { ShareSyncError } from '@improvemess/lib-habits-share';
-import type { Response, Router } from 'express';
+import type { Request, Response, Router } from 'express';
 import {
   IdentityGoneError,
   IdentityPersistError,
   IdentityRegistrationError,
   InvalidIdentityServerError,
+  MAX_ASSISTANT_NAME_LENGTH,
   NoIdentityError,
 } from '../identity/identity-service.js';
 import {
@@ -107,6 +108,19 @@ function sendError(res: Response, error: unknown): void {
   res.status(mapped.status).json({ error: mapped.error, message: mapped.message });
 }
 
+/** The optional name of the link form: undefined when left empty, null when unusable. */
+function assistantName(req: Request): string | undefined | null {
+  const raw = (req.body as Record<string, unknown> | undefined)?.['name'];
+  if (raw === undefined) {
+    return undefined;
+  }
+  const name = typeof raw === 'string' ? raw.trim() : undefined;
+  if (name === undefined || name.length > MAX_ASSISTANT_NAME_LENGTH) {
+    return null;
+  }
+  return name === '' ? undefined : name;
+}
+
 /** The JSON API behind the `/friend` page. Mounted under `/shares/api` so it shares the session cookie, CSRF check and rate limits. */
 export function registerFriendRoutes(router: Router, friends: FriendService): void {
   router.get('/shares/api/friend/overview', async (req, res) => {
@@ -132,8 +146,16 @@ export function registerFriendRoutes(router: Router, friends: FriendService): vo
       res.status(400).json({ error: 'bad_request', message: 'The request is incomplete.' });
       return;
     }
+    const name = assistantName(req);
+    if (name === null) {
+      res.status(400).json({
+        error: 'invalid_name',
+        message: `The name can have at most ${MAX_ASSISTANT_NAME_LENGTH} characters.`,
+      });
+      return;
+    }
     try {
-      res.status(201).json(await friends.createLink(session.blob, server));
+      res.status(201).json(await friends.createLink(session.blob, server, name));
     } catch (error) {
       sendError(res, error);
     }

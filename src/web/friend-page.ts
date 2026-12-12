@@ -1,4 +1,5 @@
 import type { Response } from 'express';
+import { DEFAULT_ASSISTANT_NAME, MAX_ASSISTANT_NAME_LENGTH } from '../identity/identity-service.js';
 import { applyPageSecurity, escapeHtml, layout } from '../oauth/consent-page.js';
 
 /**
@@ -160,7 +161,7 @@ const SCRIPT = String.raw`(function () {
       ids.textContent = '';
       (data.identities || []).forEach(function (i) {
         var li = document.createElement('li');
-        li.textContent = i.serverBaseUrl + ' – fingerprint';
+        li.textContent = i.serverBaseUrl + ' – named "' + i.displayName + '" – fingerprint';
         addFingerprint(li, i.fingerprint);
         ids.appendChild(li);
       });
@@ -227,7 +228,7 @@ const SCRIPT = String.raw`(function () {
     var button = $('link-button');
     button.disabled = true;
     say('Creating the friends link...', false);
-    api('POST', '/shares/api/friend/link', { serverBaseUrl: $('server').value.trim() }).then(function (r) {
+    api('POST', '/shares/api/friend/link', { serverBaseUrl: $('server').value.trim(), name: $('name').value.trim() }).then(function (r) {
       button.disabled = false;
       if (r.status === 401) { expired(); return; }
       if (!r.ok) { say(message(r, 'The link could not be created.'), true); return; }
@@ -319,6 +320,10 @@ The app shows this number too. Compare them before you confirm.</p>
 <form id="link-form" autocomplete="off">
 <label for="server">habits-server</label>
 <input id="server" type="text" required maxlength="300" value="${escapeHtml(defaultServer)}" spellcheck="false">
+<label for="name">Name shown in the app (optional)</label>
+<input id="name" type="text" maxlength="${MAX_ASSISTANT_NAME_LENGTH}" placeholder="${DEFAULT_ASSISTANT_NAME}">
+<p>Leave it empty to keep the current name. Choose your own to tell two assistants apart. A new
+name applies to links you create from now on; friends you already have keep the old one.</p>
 <button id="link-button" type="submit">Create friends link</button>
 </form>
 <div id="link-result" hidden>

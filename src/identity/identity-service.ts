@@ -13,8 +13,13 @@ import { updateVault } from '../vault/update-shares.js';
 import type { IdentityEntry } from '../vault/vault-document.js';
 import type { VaultStore } from '../vault/vault-store.js';
 
-/** The display name of this server's identity on habits-server (what the user sees as the friend). */
-const DEFAULT_DISPLAY_NAME = 'Claude';
+/**
+ * The name friends and sharers see for this server unless the user chose one. Neutral on purpose:
+ * any MCP client can use this server.
+ */
+export const DEFAULT_ASSISTANT_NAME = 'AI assistant';
+/** Longest name habits-server accepts in a friend code. */
+export const MAX_ASSISTANT_NAME_LENGTH = 40;
 /** Sessions last about 15 minutes; renew a bit early. */
 const SESSION_SAFETY_MS = 60_000;
 
@@ -81,8 +86,6 @@ export interface IdentityServiceOptions {
   identityService?: ShareIdentityService;
   hostOptions?: SafeShareOptions;
   limits?: VaultLimits;
-  /** Display name registered with the identity. Defaults to "Claude". */
-  displayName?: string;
   now?: () => Date;
 }
 
@@ -98,6 +101,8 @@ export interface IdentitySummary {
   serverBaseUrl: string;
   fingerprint: string;
   createdAt: string;
+  /** The name the user chose; absent for identities registered before names existed. */
+  displayName?: string;
 }
 
 const REJECTIONS: Partial<Record<FriendApiErrorCode, IdentityRejectionReason>> = {
@@ -143,10 +148,11 @@ export class IdentityService {
   /** The identities of the vault (without secrets). */
   public async list(blob: VaultBlob): Promise<IdentitySummary[]> {
     const doc = await this.read(blob);
-    return doc.map(({ serverBaseUrl, fingerprint, createdAt }) => ({
+    return doc.map(({ serverBaseUrl, fingerprint, createdAt, displayName }) => ({
       serverBaseUrl,
       fingerprint,
       createdAt,
+      ...(displayName === undefined ? {} : { displayName }),
     }));
   }
 
@@ -154,14 +160,22 @@ export class IdentityService {
    * Returns the identity for this habits-server, registering one if the vault has none (lazy: call
    * it when the user creates a friends link). Order: SSRF check, generate keys, register, then
    * write the vault; if the write fails, the fresh identity is deregistered again (best effort).
+   * A `displayName` is remembered with the identity; without one the stored name stays.
    */
-  public async ensureIdentity(blob: VaultBlob, serverBaseUrl: string): Promise<IdentityEntry> {
+  public async ensureIdentity(
+    blob: VaultBlob,
+    serverBaseUrl: string,
+    displayName?: string,
+  ): Promise<IdentityEntry> {
     const server = await this.checkedServer(serverBaseUrl);
     const existing = (await this.read(blob)).find((i) => i.serverBaseUrl === server);
-    if (existing !== undefined) {
+    if (existing === undefined) {
+      return this.register(blob, server, false, displayName);
+    }
+    if (displayName === undefined || displayName === existing.displayName) {
       return existing;
     }
-    return this.register(blob, server, false);
+    return this.rename(blob, existing, displayName);
   }
 
   /**
@@ -171,7 +185,8 @@ export class IdentityService {
    */
   public async rotateIdentity(blob: VaultBlob, serverBaseUrl: string): Promise<IdentityEntry> {
     const server = await this.checkedServer(serverBaseUrl);
-    return this.register(blob, server, true);
+    const existing = (await this.read(blob)).find((i) => i.serverBaseUrl === server);
+    return this.register(blob, server, true, existing?.displayName);
   }
 
   /** Signs in with the stored identity and returns a session token (cached until shortly before it expires). */
@@ -293,17 +308,37 @@ export class IdentityService {
     }
   }
 
+  private async rename(
+    blob: VaultBlob,
+    entry: IdentityEntry,
+    displayName: string,
+  ): Promise<IdentityEntry> {
+    const renamed = { ...entry, displayName };
+    await updateVault(
+      this.options.vaultStore,
+      blob.blobId,
+      blob.blobKey,
+      (doc) => ({
+        ...doc,
+        identities: doc.identities.map((i) => (i.identityId === entry.identityId ? renamed : i)),
+      }),
+      this.options.limits,
+    );
+    return renamed;
+  }
+
   private async register(
     blob: VaultBlob,
     server: string,
     replace: boolean,
+    displayName: string | undefined,
   ): Promise<IdentityEntry> {
     const generated = this.lib.generateIdentity();
     let registered;
     try {
       const registration = this.lib.signRegistrationOrFail(generated, server);
       registered = await this.options.syncService.registerIdentityOrFail(server, registration, {
-        name: this.options.displayName ?? DEFAULT_DISPLAY_NAME,
+        name: displayName ?? DEFAULT_ASSISTANT_NAME,
       });
     } catch (error) {
       throw this.mapRegistrationError(error);
@@ -318,6 +353,7 @@ export class IdentityService {
       x25519PrivateKey: generated.x25519.privateKey.toString('base64url'),
       ed25519PrivateKey: generated.ed25519.privateKey.toString('base64url'),
       createdAt: (this.options.now?.() ?? new Date()).toISOString(),
+      ...(displayName === undefined ? {} : { displayName }),
     };
     let previous: IdentityEntry | undefined;
     try {
