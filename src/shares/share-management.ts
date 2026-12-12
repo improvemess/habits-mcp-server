@@ -1,8 +1,12 @@
+import type { HabitOverviewService } from '@improvemess/lib-habits-share';
+import { shareStatus, toShareConfigs } from '../habits/overview.js';
 import type { DeregistrationReport } from '../identity/identity-service.js';
-import { openShares, type VaultLimits } from '../vault/seal.js';
+import { openVault, type VaultLimits } from '../vault/seal.js';
 import type { ShareEntry } from '../vault/share-entry.js';
-import { updateShares } from '../vault/update-shares.js';
+import { updateVault } from '../vault/update-shares.js';
+import { emptyVault, type VaultDocument } from '../vault/vault-document.js';
 import type { VaultStore } from '../vault/vault-store.js';
+import { friendOfShare, type ShareFriend } from './shared-by.js';
 
 export interface VaultBlob {
   blobId: string;
@@ -16,6 +20,15 @@ export interface ShareSummary {
   /** Host (and port) of the habits-server the share lives on. */
   serverHost: string;
   addedAt: string;
+  /** The friend who shared it, if the vault knows. */
+  friend?: ShareFriend;
+}
+
+/** A share with what can only be read from the habits-server, during the request. */
+export interface ShareDetails extends ShareSummary {
+  /** The habit's name; absent if the share cannot be read. */
+  name?: string;
+  status: string;
 }
 
 /** No share matches the given id or label. */
@@ -44,7 +57,8 @@ export interface ShareManagementOptions {
   beforeDelete?: (blob: VaultBlob) => Promise<DeregistrationReport>;
 }
 
-function summarize(entry: ShareEntry): ShareSummary {
+function summarize(doc: VaultDocument, entry: ShareEntry): ShareSummary {
+  const friend = friendOfShare(doc, entry);
   let serverHost = '';
   try {
     serverHost = new URL(entry.serverBaseUrl).host;
@@ -56,6 +70,7 @@ function summarize(entry: ShareEntry): ShareSummary {
     ...(entry.label === undefined ? {} : { label: entry.label }),
     serverHost,
     addedAt: entry.addedAt,
+    ...(friend === undefined ? {} : { friend }),
   };
 }
 
@@ -69,29 +84,31 @@ export class ShareManagementService {
 
   /** Removes a share by exact share id or, failing that, exact label. */
   public async removeShare(blob: VaultBlob, shareIdOrLabel: string): Promise<ShareSummary> {
-    let removed: ShareEntry | undefined;
-    await updateShares(
+    let removed: ShareSummary | undefined;
+    await updateVault(
       this.options.vaultStore,
       blob.blobId,
       blob.blobKey,
-      (shares) => {
-        const byId = shares.filter((s) => s.shareId === shareIdOrLabel);
-        const matches = byId.length > 0 ? byId : shares.filter((s) => s.label === shareIdOrLabel);
-        if (matches.length === 0) {
+      (doc) => {
+        const byId = doc.shares.filter((s) => s.shareId === shareIdOrLabel);
+        const matches =
+          byId.length > 0 ? byId : doc.shares.filter((s) => s.label === shareIdOrLabel);
+        const [match] = matches;
+        if (match === undefined) {
           throw new UnknownShareError();
         }
         if (matches.length > 1) {
           throw new AmbiguousShareError();
         }
-        removed = matches[0];
-        return shares.filter((s) => s !== removed);
+        removed = summarize(doc, match);
+        return { ...doc, shares: doc.shares.filter((s) => s !== match) };
       },
       this.options.limits,
     );
     if (removed === undefined) {
       throw new UnknownShareError();
     }
-    return summarize(removed);
+    return removed;
   }
 
   /**
@@ -116,17 +133,39 @@ export class ShareManagementService {
   }
 
   public async listShares(blob: VaultBlob): Promise<ShareSummary[]> {
-    return (await this.read(blob)).map(summarize);
+    const doc = await this.read(blob);
+    return doc.shares.map((entry) => summarize(doc, entry));
   }
 
-  private async read(blob: VaultBlob): Promise<ShareEntry[]> {
+  /**
+   * Like `listShares`, plus each habit's name and status. They are encrypted, so this asks the
+   * habits-servers and decrypts during the request; nothing of it is stored.
+   */
+  public async describeShares(
+    blob: VaultBlob,
+    habits: HabitOverviewService,
+  ): Promise<ShareDetails[]> {
+    const doc = await this.read(blob);
+    const items = await habits.listShares(toShareConfigs(doc));
+    const byId = new Map(items.map((item) => [item.shareId, item]));
+    return doc.shares.map((entry) => {
+      const item = byId.get(entry.shareId);
+      return {
+        ...summarize(doc, entry),
+        status: item === undefined ? 'error' : shareStatus(item),
+        ...(item?.name === undefined ? {} : { name: item.name }),
+      };
+    });
+  }
+
+  private async read(blob: VaultBlob): Promise<VaultDocument> {
     const stored = await this.options.vaultStore.get(blob.blobId);
     if (stored === undefined) {
-      return [];
+      return emptyVault();
     }
-    const shares = openShares(stored, blob.blobKey, blob.blobId, this.options.limits);
+    const doc = openVault(stored, blob.blobKey, blob.blobId, this.options.limits);
     // Reads count as use, so retention cleanup keeps vaults that are still in use.
     await this.options.vaultStore.touch(blob.blobId);
-    return shares;
+    return doc;
   }
 }

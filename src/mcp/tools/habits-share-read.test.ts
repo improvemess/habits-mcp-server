@@ -11,6 +11,7 @@ import { bearer, newVaultIdentity } from '../../__tests__/auth.js';
 import { createHabitOverview } from '../../habits/overview.js';
 import { SCOPE_MANAGE } from '../../oauth/scopes.js';
 import { sealShares } from '../../vault/seal.js';
+import { updateVault } from '../../vault/update-shares.js';
 import type { ShareEntry } from '../../vault/share-entry.js';
 import { MemoryVaultStore } from '../../vault/memory-vault-store.js';
 
@@ -115,9 +116,9 @@ describe('habits_share_list', () => {
     const { result } = await call(app, auth, 'habits_share_list');
     expect(result?.content[0]?.text).toBe(
       [
-        'shareId\tlabel\tstatus\tname\tcurrentStatus\tcurrentStreakDays',
-        'a\ta\tactive\tHabit a\tYES\t3',
-        'b\tb\tactive\tHabit b\tYES\t3',
+        'shareId\tlabel\tsharedBy\tstatus\tname\tcurrentStatus\tcurrentStreakDays',
+        'a\ta\t\tactive\tHabit a\tYES\t3',
+        'b\tb\t\tactive\tHabit b\tYES\t3',
       ].join('\n'),
     );
     expect(listShares).toHaveBeenCalledWith([
@@ -196,11 +197,11 @@ describe('habits_share_list', () => {
     const empty = fakeOverview({ listShares: () => [] });
     const a = await setup([], empty.service);
     expect((await call(a.app, a.auth, 'habits_share_list')).result?.content[0]?.text).toBe(
-      'shareId\tlabel\tstatus\tname\tcurrentStatus\tcurrentStreakDays',
+      'shareId\tlabel\tsharedBy\tstatus\tname\tcurrentStatus\tcurrentStreakDays',
     );
     const b = await setup(undefined, empty.service);
     expect((await call(b.app, b.auth, 'habits_share_list')).result?.content[0]?.text).toBe(
-      'shareId\tlabel\tstatus\tname\tcurrentStatus\tcurrentStreakDays',
+      'shareId\tlabel\tsharedBy\tstatus\tname\tcurrentStatus\tcurrentStreakDays',
     );
   });
 
@@ -262,8 +263,8 @@ describe('habits_share_get_entries', () => {
       since: 5,
     });
     expect(result?.content[0]?.text).toBe(
-      'shareId\tlabel\tstatus\trevision\tcurrentStatus\tlastCheckInDate\tcurrentStreakDays\tcompletionRateLast30Days\n' +
-        'a\tRun\tactive\t7\tYES\t2026-02-01\t3\t0.5',
+      'shareId\tlabel\tsharedBy\tstatus\trevision\tcurrentStatus\tlastCheckInDate\tcurrentStreakDays\tcompletionRateLast30Days\n' +
+        'a\tRun\t\tactive\t7\tYES\t2026-02-01\t3\t0.5',
     );
     expect(result?.content[1]?.text).toBe(
       'date\tstate\tvalue\n2026-02-01\tYES\t\n2026-02-02\tSKIP\t2',
@@ -338,5 +339,61 @@ describe('habits_share_get_entries failures', () => {
     expect(result?.content[0]?.text).toContain(advice);
     expect(raw).not.toContain(SECRET_TOKEN);
     expect(raw).not.toContain(SECRET_KEY);
+  });
+});
+
+describe('who shared a habit', () => {
+  const friend = {
+    friendId: 'fr-1',
+    serverBaseUrl: 'https://habits.example.com',
+    fingerprint: '1'.repeat(60),
+    x25519PublicKey: 'x',
+    ed25519PublicKey: 'e',
+    addedAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  async function withFriends(): Promise<{
+    app: ReturnType<typeof createApp>;
+    auth: string;
+    listShares: ReturnType<typeof vi.fn>;
+  }> {
+    const { service, listShares } = fakeOverview({ listShares: () => [] });
+    const { app, auth, identity, store } = await setup(undefined, service);
+    await updateVault(store, identity.blobId, identity.blobKey, (doc) => ({
+      ...doc,
+      friends: [
+        { ...friend, label: 'Anna' },
+        { ...friend, friendId: 'fr-2' },
+      ],
+      shares: [
+        { ...entry('a'), source: 'grant', friendId: 'fr-1' },
+        { ...entry('b'), source: 'grant', friendId: 'fr-2' },
+        { ...entry('c'), source: 'grant', friendId: 'fr-removed' },
+        entry('d'),
+      ],
+    }));
+    return { app, auth, listShares };
+  }
+
+  it('passes the friend name to the read tools, with a fallback instead of an id', async () => {
+    const { app, auth, listShares } = await withFriends();
+    await call(app, auth, 'habits_share_list');
+    const configs = listShares.mock.calls[0]?.[0] as { sharedBy?: string }[];
+    expect(configs.map((c) => c.sharedBy)).toEqual([
+      'Anna',
+      'a friend without a name',
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('names the friend in list_shares and remove_share', async () => {
+    const { app, auth } = await withFriends();
+    const list = await call(app, auth, 'list_shares');
+    expect(list.raw).toContain('Anna');
+    expect(list.raw).toContain('a friend without a name');
+    expect(list.raw).not.toContain('friendshipId');
+    const removed = await call(app, auth, 'remove_share', { share: 'a' });
+    expect(removed.raw).toContain('Anna');
   });
 });

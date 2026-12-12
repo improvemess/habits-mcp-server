@@ -318,6 +318,7 @@ export class InboxService {
       key,
       addedAt: (this.options.now?.() ?? new Date()).toISOString(),
       source: 'grant',
+      friendId: item.friendshipId,
       revision: item.keyRevision,
       ...(label === undefined ? {} : { label }),
     };

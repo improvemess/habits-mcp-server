@@ -1,3 +1,4 @@
+import type { HabitOverviewService } from '@improvemess/lib-habits-share';
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { parseConnectCode } from '../connect-code/connect-code.js';
 import { GENERIC_CODE_ERROR } from '../oauth/consent-page.js';
@@ -47,6 +48,7 @@ export function createSharesRouter(
   shares: ShareManagementService,
   secureCookies: boolean,
   friends: { service: FriendService; defaultServer: string },
+  habits: HabitOverviewService,
 ): Router {
   const router = Router();
   router.get('/friend', limiter(120), (_req, res) => {
@@ -89,7 +91,7 @@ export function createSharesRouter(
       return;
     }
     try {
-      res.json({ shares: await shares.listShares(session.blob) });
+      res.json({ shares: await shares.describeShares(session.blob, habits) });
     } catch (error) {
       sendError(res, error);
     }

@@ -46,7 +46,7 @@ share key, a reader token and the date added.
 
 If you use the friends path, the list also holds the private key of this server's identity for
 you (one per habits-server) and the pinned public keys of your friends. A share that arrived as a
-grant is stored with label, share key and reader token. Shares that an earlier version added from
+grant is stored with share key, reader token and which pinned friend it came from. Shares that an earlier version added from
 invite links are stored the same way.
 
 **Not stored:** the connect code, the key that decrypts your list (it is only inside your
@@ -74,8 +74,8 @@ responses to your connected client. There is no analytics and no advertising.
 
 ## Your rights and deletion
 
-- **Access and overview:** the web page `/friend` lists your shares (label, host, date), never
-  keys or tokens.
+- **Access and overview:** the web page `/friend` lists your shares (habit name, friend, host,
+  date), never keys or tokens.
 - **Removal of shares and friends:** remove shares on `/friend` or with the `remove_share` tool,
   and friends on `/friend`.
 - **Deletion of everything:** use the deletion function of your instance if it offers one (it

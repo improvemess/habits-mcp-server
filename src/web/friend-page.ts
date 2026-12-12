@@ -141,9 +141,10 @@ const SCRIPT = String.raw`(function () {
       var shares = r.data.shares || [];
       $('no-shares').hidden = shares.length > 0;
       shares.forEach(function (share) {
-        var name = share.label || 'Unnamed share';
+        var name = share.name || share.label || 'Habit that cannot be read';
+        var from = share.friend ? ' – from ' + (share.friend.name || 'a friend without a name') : '';
         var added = share.addedAt ? new Date(share.addedAt).toLocaleDateString() : '';
-        row(list, name + ' – ' + share.serverHost + (added ? ' – added ' + added : ''), 'Remove', function () {
+        row(list, name + from + ' – ' + share.serverHost + (added ? ' – added ' + added : ''), 'Remove', function () {
           api('DELETE', '/shares/api/shares/' + encodeURIComponent(share.shareId)).then(function (r2) {
             if (r2.ok) { say('Removed ' + name + '.', false); loadShares(); } else { say(message(r2, 'Removing failed.'), true); }
           });
@@ -169,7 +170,7 @@ const SCRIPT = String.raw`(function () {
       var reqs = $('requests');
       reqs.textContent = '';
       (data.requests || []).forEach(function (req) {
-        var name = req.displayName || 'Unnamed';
+        var name = req.displayName || 'Friend without a name';
         var ack = document.createElement('input');
         ack.type = 'checkbox';
         var ackLabel = document.createElement('label');
@@ -195,7 +196,7 @@ const SCRIPT = String.raw`(function () {
       var friends = $('friends');
       friends.textContent = '';
       (data.friends || []).forEach(function (f) {
-        var name = f.displayName || 'Unnamed';
+        var name = f.displayName || 'Friend without a name';
         row(friends, name + (f.pinned ? '' : ' (key not saved here, remove and ask for a new request)') + ' – fingerprint', 'Remove', function () {
           api('POST', '/shares/api/friend/remove', { serverBaseUrl: f.serverBaseUrl, friendshipId: f.friendshipId }).then(function (r2) {
             if (r2.ok) { say('Friend removed.', false); refresh(); } else { say(message(r2, 'Removing failed.'), true); }

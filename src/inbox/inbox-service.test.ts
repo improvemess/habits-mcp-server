@@ -210,6 +210,7 @@ describe('InboxService', () => {
       readerToken: READER_TOKEN,
       key: SHARE_KEY.toString('base64url'),
       source: 'grant',
+      friendId: ctx.item().friendshipId,
       revision: 1,
     });
     const text = describeInboxReport(report) ?? '';

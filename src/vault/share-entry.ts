@@ -12,6 +12,11 @@ export interface ShareEntry {
   addedAt: string;
   label?: string;
   source: ShareSource;
+  /**
+   * The friendship (on `serverBaseUrl`) whose grant brought the share: links it to the friend's
+   * pinned entry. Absent for invite shares and grants applied before this field existed.
+   */
+  friendId?: string;
   /** Id of the sharer's key (generation) this entry's `key` belongs to; set for grants. */
   keyId?: string;
   /** Counts key rotations of the share; a higher revision replaces a lower one. */
@@ -36,6 +41,7 @@ export function isShareEntry(value: unknown): value is ShareEntry {
     typeof v['addedAt'] === 'string' &&
     (v['label'] === undefined || typeof v['label'] === 'string') &&
     isShareSource(v['source']) &&
+    (v['friendId'] === undefined || typeof v['friendId'] === 'string') &&
     (v['keyId'] === undefined || typeof v['keyId'] === 'string') &&
     (v['revision'] === undefined ||
       (typeof v['revision'] === 'number' &&
