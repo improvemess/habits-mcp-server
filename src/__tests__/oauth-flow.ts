@@ -52,7 +52,7 @@ export async function openConsent(
     .expect(200);
   const html = res.text;
   const requestToken = /name="request" value="([^"]+)"/.exec(html)?.[1];
-  const newCode = /<code class="code">([^<]+)<\/code>/.exec(html)?.[1];
+  const newCode = /<code class="code"[^>]*>([^<]+)<\/code>/.exec(html)?.[1];
   const setCookie = (res.headers['set-cookie'] as unknown as string[] | undefined)?.[0];
   if (requestToken === undefined || newCode === undefined || setCookie === undefined) {
     throw new Error('consent page incomplete');

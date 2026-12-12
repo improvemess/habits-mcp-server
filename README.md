@@ -108,9 +108,11 @@ Design notes:
   token stays valid until it expires; rotating `JWT_SECRET` invalidates everything.
 - **Authorization codes** live in memory only (5 minutes, single use, bound to client, redirect URI
   and PKCE challenge) because they carry the `blobKey`. A restart drops pending logins.
-- **Consent page.** Server-rendered HTML without scripts, a per-response CSP nonce,
-  `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, and CSRF protection (double submit: a
-  `SameSite=Strict` cookie must match the nonce inside the encrypted request token). `/authorize`,
+- **Consent page.** Server-rendered HTML with one small script (the copy button), a per-response
+  CSP nonce, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, and CSRF protection (double
+  submit: a `SameSite=Strict` cookie must match the nonce inside the encrypted request token;
+  submits from another origin are refused). Allowing also starts the web session of `/friend` (see
+  the [threat model](docs/threat-model.md)). `/authorize`,
   `/authorize/consent`, `/token` and `/register` are rate limited. Access logs omit query strings.
 - A wrong or malformed connect code always yields the same generic error; the vault is not
   consulted, so the page never reveals whether a vault exists.
@@ -126,7 +128,7 @@ link, confirm and remove friends, list and remove shares and delete all your dat
 
 - **Sign in** with the connect code. The server derives the vault and sets a 15 minute session: an
   encrypted JWE (own HKDF key) with `blobId` and `blobKey` in an `HttpOnly`, `SameSite=Strict`
-  cookie (`Secure` over https, path `/shares`). Wrong or malformed codes give the identical
+  cookie (over https `Secure` and `__Host-` prefixed). Wrong or malformed codes give the identical
   generic error; the vault is not consulted.
 - **CSRF.** `SameSite=Strict` cookie, JSON-only bodies (no CORS headers are sent, so cross-site
   pages cannot send them) and a double-submit `X-CSRF-Token` header that must equal the nonce

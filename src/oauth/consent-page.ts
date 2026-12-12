@@ -1,5 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import type { Response } from 'express';
+import { config } from '../config.js';
+import { USERNAME } from '../web/password-field.js';
+import { consentScript } from './consent-script.js';
 import { languageOf, texts } from '../web/i18n/language.js';
 import type { Texts } from '../web/i18n/en.js';
 import { applyPageSecurity } from '../web/security.js';
@@ -9,14 +12,26 @@ import { layout } from '../web/ui/layout.js';
 import { trustStatement } from '../web/pages/trust.js';
 import { SCOPE_MANAGE, SCOPE_READ } from './scopes.js';
 
-const CONSENT_COOKIE = 'consent_csrf';
-const CONSENT_COOKIE_PATH = '/authorize/consent';
 const COOKIE_MAX_AGE_MS = 15 * 60 * 1000;
 
-export function readConsentCookie(cookieHeader: string | undefined): string | undefined {
+/**
+ * Over https the cookie has the `__Host-` prefix, so no sibling subdomain can plant one (that
+ * would let it submit the consent form with its own request token and password: login CSRF).
+ */
+function consentCookie(secure: boolean): { name: string; path: string } {
+  return secure
+    ? { name: '__Host-consent_csrf', path: '/' }
+    : { name: 'consent_csrf', path: '/authorize/consent' };
+}
+
+export function readConsentCookie(
+  cookieHeader: string | undefined,
+  secure: boolean,
+): string | undefined {
+  const cookie = consentCookie(secure);
   for (const part of (cookieHeader ?? '').split(';')) {
     const [name, ...value] = part.trim().split('=');
-    if (name === CONSENT_COOKIE) {
+    if (name === cookie.name) {
       return value.join('=');
     }
   }
@@ -24,11 +39,12 @@ export function readConsentCookie(cookieHeader: string | undefined): string | un
 }
 
 export function setConsentCookie(res: Response, nonce: string, secure: boolean): void {
-  res.cookie(CONSENT_COOKIE, nonce, {
+  const { name, path } = consentCookie(secure);
+  res.cookie(name, nonce, {
     httpOnly: true,
     sameSite: 'strict',
     secure,
-    path: CONSENT_COOKIE_PATH,
+    path,
     maxAge: COOKIE_MAX_AGE_MS,
   });
 }
@@ -51,6 +67,8 @@ export interface ConsentView {
   requestToken: string;
   newCode: string;
   scopes: string[];
+  /** Where the answer is sent: the client's redirect target. */
+  redirectHost: string;
   /** Why the last submit was refused. */
   error?: 'codeError' | 'confirmMissing';
 }
@@ -60,15 +78,21 @@ export function renderConsentPage(
   view: ConsentView,
   formActionOrigin: string,
 ): void {
-  const nonce = applyPageSecurity(res, { formActionOrigin });
+  const nonce = applyPageSecurity(res, { formActionOrigin, script: true });
   const t = texts(res.req);
   const client = escapeHtml(view.clientName ?? t.consent.defaultClient);
   const form = (mode: string, html: string): string =>
-    `<form method="post" action="/authorize/consent" autocomplete="off">` +
+    `<form method="post" action="/authorize/consent">` +
     `<input type="hidden" name="request" value="${escapeHtml(view.requestToken)}">` +
     `<input type="hidden" name="mode" value="${mode}">${html}</form>`;
+  // For password managers: the account the password belongs to.
+  const username =
+    `<input type="text" name="username" autocomplete="username" value="${USERNAME}" ` +
+    `class="visually-hidden" tabindex="-1" aria-hidden="true" readonly>`;
   const message = view.error === 'codeError' ? t.codeError : t.consent.confirmMissing;
   const error = view.error === undefined ? '' : banner('error', message, 'alert');
+  const code = escapeHtml(view.newCode);
+  const address = escapeHtml(new URL('/friend', config.publicBaseUrl).href);
   res.send(
     layout(nonce, {
       lang: languageOf(res.req),
@@ -76,33 +100,43 @@ export function renderConsentPage(
       body:
         `<p><strong>${client}</strong> ${t.consent.wants} ${permissions(view.scopes, t.consent)}. ` +
         `${t.consent.onlyRead}</p>` +
-        trustStatement(t) +
+        trustStatement(t, [t.consent.returnsTo.replace('{host}', escapeHtml(view.redirectHost))]) +
         error +
         `<h3>${t.consent.newTitle}</h3>` +
         card(
-          `<p>${t.consent.newIntro}</p><code class="code">${escapeHtml(view.newCode)}</code>` +
-            `<p class="small muted">${t.consent.store}</p>` +
-            form(
-              'create',
-              `<label class="check"><input type="checkbox" name="confirm" value="yes" required> ` +
-                `<span>${t.consent.stored}</span></label>` +
-                `<button class="btn primary" type="submit">${t.consent.create}</button>`,
-            ),
+          form(
+            'create',
+            `<span class="label">${t.consent.newLabel}</span>` +
+              `<code class="code" id="new-password">${code}</code>` +
+              username +
+              `<input type="password" name="password" autocomplete="new-password" value="${code}" ` +
+              `class="visually-hidden" tabindex="-1" aria-hidden="true" readonly>` +
+              `<button id="copy" class="btn" type="button" hidden>${t.consent.copy}</button>` +
+              `<p id="copy-status" class="small center" role="status"></p>` +
+              `<p class="small muted">${t.consent.keep}</p>` +
+              `<button class="btn primary" type="submit" name="confirm" value="yes">${t.consent.create}</button>`,
+          ),
         ) +
         `<h3>${t.consent.haveTitle}</h3>` +
         card(
           form(
             'existing',
-            `<div class="field"><label for="code">${t.consent.password}</label>` +
+            username +
+              `<div class="field"><label for="code">${t.consent.password}</label>` +
               `<input id="code" type="password" name="code" required maxlength="200" ` +
               `autocomplete="current-password" spellcheck="false"></div>` +
               `<button class="btn" type="submit">${t.consent.connect}</button>`,
           ),
         ) +
+        banner(
+          'info',
+          `<strong>${t.consent.nextTitle}</strong>${t.consent.next.replace('{address}', address)}`,
+        ) +
         form(
           'deny',
           `<button class="btn text" type="submit" formnovalidate>${t.consent.cancel}</button>`,
         ),
+      script: consentScript(t.consent),
     }),
   );
 }

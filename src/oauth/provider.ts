@@ -83,6 +83,7 @@ export class HabitsOAuthProvider implements OAuthServerProvider {
         requestToken: await sealConsentRequest(claims),
         newCode: claims.newCode,
         scopes,
+        redirectHost: new URL(params.redirectUri).host,
       },
       new URL(params.redirectUri).origin,
     );

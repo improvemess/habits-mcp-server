@@ -3,6 +3,7 @@ import express, { Router, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { parseConnectCode } from '../connect-code/connect-code.js';
 import { deriveFromConnectCode } from '../vault/derive.js';
+import { startSession } from '../web/session.js';
 import { openConsentRequest, type ConsentClaims } from './consent-request.js';
 import { readConsentCookie, renderConsentPage, type ConsentView } from './consent-page.js';
 import { renderMessagePage, renderPrivacyPage } from '../web/pages/message-page.js';
@@ -37,7 +38,7 @@ function invalidRequest(res: Response): void {
 }
 
 /** The consent form target (POST /authorize/consent) plus the privacy page. */
-export function createConsentRouter(provider: HabitsOAuthProvider): Router {
+export function createConsentRouter(provider: HabitsOAuthProvider, secureCookies: boolean): Router {
   const router = Router();
 
   router.get('/docs/privacy', (_req, res) => {
@@ -57,12 +58,19 @@ export function createConsentRouter(provider: HabitsOAuthProvider): Router {
   );
 
   router.post('/authorize/consent', async (req: Request, res: Response) => {
+    // Only this server's own page may submit: a sibling subdomain is "same-site" and would get
+    // past the SameSite cookie. Browsers that do not send the header rely on the other checks.
+    const site = req.headers['sec-fetch-site'];
+    if (site !== undefined && site !== 'same-origin' && site !== 'none') {
+      renderMessagePage(res, 403, 'requestRejected');
+      return;
+    }
     const claims = await openConsentRequest(field(req, 'request'));
     if (claims === undefined) {
       invalidRequest(res);
       return;
     }
-    const cookie = readConsentCookie(req.headers.cookie);
+    const cookie = readConsentCookie(req.headers.cookie, secureCookies);
     if (cookie === undefined || !sameSecret(cookie, claims.csrf)) {
       renderMessagePage(res, 403, 'requestRejected');
       return;
@@ -83,6 +91,7 @@ export function createConsentRouter(provider: HabitsOAuthProvider): Router {
           requestToken: field(req, 'request'),
           newCode: claims.newCode,
           scopes: claims.scopes,
+          redirectHost: new URL(claims.redirectUri).host,
           error,
         },
         new URL(claims.redirectUri).origin,
@@ -109,7 +118,11 @@ export function createConsentRouter(provider: HabitsOAuthProvider): Router {
       view('codeError');
       return;
     }
-    const code = provider.completeConsent(claims, deriveFromConnectCode(bytes));
+    const blob = deriveFromConnectCode(bytes);
+    const code = provider.completeConsent(claims, blob);
+    // The user just proved they hold the password, in this browser: /friend opens signed in.
+    // The client never sees this cookie. See docs/threat-model.md.
+    await startSession(res, blob, secureCookies);
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.redirect(302, redirectTo(claims, { code }));

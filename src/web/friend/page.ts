@@ -10,6 +10,7 @@ import { applyPageSecurity } from '../security.js';
 import { AI_AVATAR, banner, card } from '../ui/components.js';
 import { escapeHtml } from '../ui/escape.js';
 import { layout } from '../ui/layout.js';
+import { USERNAME } from '../password-field.js';
 import { friendScript } from './script.js';
 
 function field(id: string, label: string, attributes: string): string {
@@ -37,7 +38,7 @@ ${card(
 <section id="login" hidden>
 ${card(
   `<h2>${t.signIn}</h2><form id="login-form">` +
-    `<input type="text" name="username" autocomplete="username" value="Improvemess Habits" class="visually-hidden" tabindex="-1" aria-hidden="true" readonly>` +
+    `<input type="text" name="username" autocomplete="username" value="${USERNAME}" class="visually-hidden" tabindex="-1" aria-hidden="true" readonly>` +
     field(
       'code',
       t.password,

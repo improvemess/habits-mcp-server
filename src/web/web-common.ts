@@ -1,9 +1,11 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
+import { config } from '../config.js';
 import { readSession, type WebSession } from './session.js';
 import { texts } from './i18n/language.js';
 
+const SECURE = config.publicBaseUrl.protocol === 'https:';
 const WINDOW_MS = 15 * 60 * 1000;
 
 function sameSecret(a: string, b: string): boolean {
@@ -55,7 +57,7 @@ export function requireJson(req: Request, res: Response, next: NextFunction): vo
 }
 
 export async function authed(req: Request, res: Response): Promise<WebSession | undefined> {
-  const session = await readSession(req);
+  const session = await readSession(req, SECURE);
   if (session === undefined) {
     res.status(401).json({ error: 'unauthenticated', message: texts(req).api.unauthenticated });
   }

@@ -100,7 +100,7 @@ export function createApp(options: AppOptions = {}): express.Application {
   });
 
   // Consent submit + privacy page must precede the SDK router (which owns /authorize).
-  app.use(createConsentRouter(provider));
+  app.use(createConsentRouter(provider, baseUrl.protocol === 'https:'));
   app.use(
     createSharesRouter(
       shares,

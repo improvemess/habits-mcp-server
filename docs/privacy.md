@@ -34,7 +34,7 @@ can still read your habits while a request is processed.
 | Id derived from the connect code  | Name of that file               | Same file name                                                                          |
 | Access and refresh tokens         | Keep a client signed in         | Held by your client only; the server keeps no copy. Expire after 1 hour / 30 days       |
 | Authorization codes               | Complete the sign-in            | Server memory, 5 minutes, then discarded                                                |
-| Web session for the friends page  | Keep you signed in on `/friend` | An encrypted cookie in your browser, 15 minutes                                         |
+| Web session for the friends page  | Keep you signed in on `/friend` | An encrypted cookie in your browser, 15 minutes; also set when you allow an app         |
 | Identity keys (friends path)      | Receive grants as a friend      | Inside the encrypted list: private and public keys of one identity per habits-server    |
 | Pinned friends (friends path)     | Verify who sends you grants     | Inside the encrypted list: the public keys and fingerprint of each friend, a label      |
 | Friend sessions and pending lists | Confirm requests, fetch grants  | Server memory only, a few minutes; the page asks habits-server each time                |
